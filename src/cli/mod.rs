@@ -12,6 +12,7 @@ pub mod phonemize;
 pub mod sapi;
 pub mod say;
 pub mod serve;
+pub mod voices;
 
 use crate::cli::benchmark::BenchmarkArgs;
 use crate::cli::cache::CacheArgs;
@@ -31,6 +32,7 @@ use crate::cli::output::CliOutput;
 use crate::cli::phonemize::PhonemizeArgs;
 use crate::cli::say::SayArgs;
 use crate::cli::say::WriteArgs;
+use crate::cli::voices::VoicesArgs;
 #[cfg(any(feature = "tch-native", test))]
 use crate::model_registry;
 use arbitrary::Arbitrary;
@@ -42,13 +44,21 @@ use figue::ToArgs;
 use figue::{self as args};
 use teamy_cancellation::CancellationToken;
 
-/// A local `GLaDOS` text-to-speech utility.
+/// A multi-provider text-to-speech CLI supporting local `GLaDOS` (CUDA-native/`LibTorch`),
+/// native Windows SAPI/`OneCore`, Google Cloud TTS, and Fish Audio.
 ///
 /// Environment variables:
 /// - `TEAMY_TTS_HOME_DIR` overrides the resolved application home directory.
 /// - `TEAMY_TTS_CACHE_DIR` overrides the resolved cache directory.
 /// - `TEAMY_TTS_BACKEND`, `TEAMY_TTS_MODEL_DIR`, `TEAMY_TTS_TORCH_MODEL_DIR`,
-///   `TEAMY_TTS_NATIVE_MODEL_DIR` and `TEAMY_TTS_TORCH_DEVICE` override remembered configuration values.
+///   `TEAMY_TTS_NATIVE_MODEL_DIR`, `TEAMY_TTS_TORCH_DEVICE`, `TEAMY_TTS_WINDOWS_VOICE`,
+///   `TEAMY_TTS_GOOGLE_VOICE`, `TEAMY_TTS_GOOGLE_LANGUAGE`, `TEAMY_TTS_GOOGLE_PROJECT`,
+///   `TEAMY_TTS_GOOGLE_API_KEY_OP_REF`, `TEAMY_TTS_GOOGLE_VOICE_CLONE_KEY_OP_REF`,
+///   `TEAMY_TTS_FISH_VOICE`, `TEAMY_TTS_FISH_MODEL`, and `TEAMY_TTS_FISH_API_KEY_OP_REF`
+///   override remembered configuration values.
+/// - `TEAMY_TTS_GOOGLE_ACCESS_TOKEN`, `TEAMY_TTS_GOOGLE_API_KEY` (`GOOGLE_TTS_API_KEY`),
+///   `TEAMY_TTS_GOOGLE_VOICE_CLONE_KEY`, and `TEAMY_TTS_FISH_API_KEY` (`FISH_API_KEY`)
+///   provide runtime credentials without persisting secrets to disk.
 /// - `RUST_LOG` provides a tracing filter when `--log-filter` is omitted.
 #[derive(Facet, Arbitrary, Debug)]
 pub struct Cli {
@@ -163,6 +173,8 @@ pub enum Command {
     Say(SayArgs),
     /// Synthesize text into a WAV file without playing it.
     Write(WriteArgs),
+    /// List available voices for a backend (`glados`, `windows`, `google`, or `fish`).
+    Voices(VoicesArgs),
     /// Show the phoneme sequence and token IDs produced by the text frontend.
     Phonemize(PhonemizeArgs),
     /// Measure cold-load and warm synthesis latency.
@@ -192,8 +204,9 @@ impl Command {
     pub async fn invoke(self, cancellation_token: CancellationToken) -> eyre::Result<CliOutput> {
         cancellation_token.bail_if_cancelled()?;
         match self {
-            Command::Say(args) => args.invoke(),
-            Command::Write(args) => args.invoke(),
+            Command::Say(args) => args.invoke().await,
+            Command::Write(args) => args.invoke().await,
+            Command::Voices(args) => args.invoke().await,
             Command::Phonemize(args) => args.invoke(),
             Command::Benchmark(args) => args.invoke(),
             Command::Interactive(args) => args.invoke(cancellation_token).await,
@@ -215,6 +228,7 @@ impl Command {
         match self {
             Self::Say(_) => "say",
             Self::Write(_) => "write",
+            Self::Voices(_) => "voices",
             Self::Phonemize(_) => "phonemize",
             Self::Benchmark(_) => "benchmark",
             Self::Interactive(_) => "interactive",

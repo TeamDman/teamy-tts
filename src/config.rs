@@ -1,4 +1,8 @@
 //! Durable user configuration and environment-variable overrides.
+//!
+//! Raw API keys, OAuth tokens, and voice cloning keys are intentionally never
+//! stored in `config.json`. Only non-secret defaults and 1Password `op://`
+//! secret references are persisted.
 
 use crate::backend::BackendSelection;
 use crate::paths::APP_HOME;
@@ -23,20 +27,70 @@ pub const TORCH_MODEL_DIR_ENV_VAR: &str = "TEAMY_TTS_TORCH_MODEL_DIR";
 pub const NATIVE_MODEL_DIR_ENV_VAR: &str = "TEAMY_TTS_NATIVE_MODEL_DIR";
 /// Override the CUDA device used by the `LibTorch` backend.
 pub const TORCH_DEVICE_ENV_VAR: &str = "TEAMY_TTS_TORCH_DEVICE";
+/// Override the default Windows SAPI/`OneCore` voice name or token ID.
+pub const WINDOWS_VOICE_ENV_VAR: &str = "TEAMY_TTS_WINDOWS_VOICE";
+/// Override the default Google Cloud TTS voice name.
+pub const GOOGLE_VOICE_ENV_VAR: &str = "TEAMY_TTS_GOOGLE_VOICE";
+/// Override the default Google Cloud TTS BCP-47 language code.
+pub const GOOGLE_LANGUAGE_ENV_VAR: &str = "TEAMY_TTS_GOOGLE_LANGUAGE";
+/// Override the default Google Cloud quota/billing project header value.
+pub const GOOGLE_PROJECT_ENV_VAR: &str = "TEAMY_TTS_GOOGLE_PROJECT";
+/// Override the 1Password reference for the Google Cloud TTS API key.
+pub const GOOGLE_API_KEY_OP_REF_ENV_VAR: &str = "TEAMY_TTS_GOOGLE_API_KEY_OP_REF";
+/// Override the 1Password reference for the Google Instant Custom Voice cloning key.
+pub const GOOGLE_VOICE_CLONE_KEY_OP_REF_ENV_VAR: &str = "TEAMY_TTS_GOOGLE_VOICE_CLONE_KEY_OP_REF";
+/// Override the default Fish Audio voice (`reference_id`).
+pub const FISH_VOICE_ENV_VAR: &str = "TEAMY_TTS_FISH_VOICE";
+/// Override the default Fish Audio model header value (defaults to `s3-pro`).
+pub const FISH_MODEL_ENV_VAR: &str = "TEAMY_TTS_FISH_MODEL";
+/// Override the 1Password reference for the Fish Audio API key.
+pub const FISH_API_KEY_OP_REF_ENV_VAR: &str = "TEAMY_TTS_FISH_API_KEY_OP_REF";
 
-/// Values written to the durable configuration file.
+/// Non-secret values written to the durable configuration file.
 #[derive(Clone, Debug, Default, Facet, PartialEq, Eq)]
 pub struct StoredConfig {
     /// Default backend policy for synthesis commands.
+    #[facet(default)]
     pub backend: Option<String>,
     /// Root containing prepared native model revisions.
+    #[facet(default)]
     pub model_dir: Option<String>,
     /// Directory containing `glados-new.pt` and `vocoder-gpu.pt`.
+    #[facet(default)]
     pub torch_model_dir: Option<String>,
     /// Directory containing weights.safetensors and frontend.tsv.
+    #[facet(default)]
     pub native_model_dir: Option<String>,
     /// CUDA device index used by `LibTorch`.
+    #[facet(default)]
     pub torch_device: Option<i32>,
+    /// Default Windows SAPI/`OneCore` voice name or token ID.
+    #[facet(default)]
+    pub windows_voice: Option<String>,
+    /// Default Google Cloud TTS voice name.
+    #[facet(default)]
+    pub google_voice: Option<String>,
+    /// Default Google Cloud TTS BCP-47 language code.
+    #[facet(default)]
+    pub google_language: Option<String>,
+    /// Default Google Cloud quota/billing project ID (`x-goog-user-project`).
+    #[facet(default)]
+    pub google_project: Option<String>,
+    /// 1Password `op://` reference for the Google Cloud TTS API key.
+    #[facet(default)]
+    pub google_api_key_op_ref: Option<String>,
+    /// 1Password `op://` reference for the Google Instant Custom Voice cloning key.
+    #[facet(default)]
+    pub google_voice_clone_key_op_ref: Option<String>,
+    /// Default Fish Audio `reference_id` voice.
+    #[facet(default)]
+    pub fish_voice: Option<String>,
+    /// Default Fish Audio model header value.
+    #[facet(default)]
+    pub fish_model: Option<String>,
+    /// 1Password `op://` reference for the Fish Audio API key.
+    #[facet(default)]
+    pub fish_api_key_op_ref: Option<String>,
 }
 
 /// Effective settings after applying environment overrides.
@@ -52,6 +106,24 @@ pub struct EffectiveConfig {
     pub native_model_dir: Option<String>,
     /// Effective CUDA device index, if configured; `LibTorch` defaults to zero.
     pub torch_device: Option<i32>,
+    /// Effective default Windows voice, if configured.
+    pub windows_voice: Option<String>,
+    /// Effective default Google Cloud voice, if configured.
+    pub google_voice: Option<String>,
+    /// Effective default Google Cloud language code, if configured.
+    pub google_language: Option<String>,
+    /// Effective default Google Cloud project ID, if configured.
+    pub google_project: Option<String>,
+    /// Effective 1Password reference for the Google Cloud API key.
+    pub google_api_key_op_ref: Option<String>,
+    /// Effective 1Password reference for the Google voice cloning key.
+    pub google_voice_clone_key_op_ref: Option<String>,
+    /// Effective default Fish Audio voice (`reference_id`), if configured.
+    pub fish_voice: Option<String>,
+    /// Effective default Fish Audio model header value.
+    pub fish_model: Option<String>,
+    /// Effective 1Password reference for the Fish Audio API key.
+    pub fish_api_key_op_ref: Option<String>,
 }
 
 /// Return the path to the durable configuration file.
@@ -166,6 +238,90 @@ pub fn effective_torch_device() -> Result<Option<i32>> {
     Ok(load()?.torch_device)
 }
 
+/// Resolve the default Windows voice with environment precedence.
+///
+/// # Errors
+///
+/// Returns an error when the environment variable is empty/invalid Unicode or configuration fails to load.
+pub fn effective_windows_voice() -> Result<Option<String>> {
+    effective_string_setting(WINDOWS_VOICE_ENV_VAR, load()?.windows_voice)
+}
+
+/// Resolve the default Google Cloud voice with environment precedence.
+///
+/// # Errors
+///
+/// Returns an error when the environment variable is empty/invalid Unicode or configuration fails to load.
+pub fn effective_google_voice() -> Result<Option<String>> {
+    effective_string_setting(GOOGLE_VOICE_ENV_VAR, load()?.google_voice)
+}
+
+/// Resolve the default Google Cloud language code with environment precedence.
+///
+/// # Errors
+///
+/// Returns an error when the environment variable is empty/invalid Unicode or configuration fails to load.
+pub fn effective_google_language() -> Result<Option<String>> {
+    effective_string_setting(GOOGLE_LANGUAGE_ENV_VAR, load()?.google_language)
+}
+
+/// Resolve the default Google Cloud project ID with environment precedence.
+///
+/// # Errors
+///
+/// Returns an error when the environment variable is empty/invalid Unicode or configuration fails to load.
+pub fn effective_google_project() -> Result<Option<String>> {
+    effective_string_setting(GOOGLE_PROJECT_ENV_VAR, load()?.google_project)
+}
+
+/// Resolve the 1Password reference for the Google Cloud API key with environment precedence.
+///
+/// # Errors
+///
+/// Returns an error when the environment variable is empty/invalid Unicode or configuration fails to load.
+pub fn effective_google_api_key_op_ref() -> Result<Option<String>> {
+    effective_string_setting(GOOGLE_API_KEY_OP_REF_ENV_VAR, load()?.google_api_key_op_ref)
+}
+
+/// Resolve the 1Password reference for the Google voice cloning key with environment precedence.
+///
+/// # Errors
+///
+/// Returns an error when the environment variable is empty/invalid Unicode or configuration fails to load.
+pub fn effective_google_voice_clone_key_op_ref() -> Result<Option<String>> {
+    effective_string_setting(
+        GOOGLE_VOICE_CLONE_KEY_OP_REF_ENV_VAR,
+        load()?.google_voice_clone_key_op_ref,
+    )
+}
+
+/// Resolve the default Fish Audio voice (`reference_id`) with environment precedence.
+///
+/// # Errors
+///
+/// Returns an error when the environment variable is empty/invalid Unicode or configuration fails to load.
+pub fn effective_fish_voice() -> Result<Option<String>> {
+    effective_string_setting(FISH_VOICE_ENV_VAR, load()?.fish_voice)
+}
+
+/// Resolve the default Fish Audio model header value with environment precedence.
+///
+/// # Errors
+///
+/// Returns an error when the environment variable is empty/invalid Unicode or configuration fails to load.
+pub fn effective_fish_model() -> Result<Option<String>> {
+    effective_string_setting(FISH_MODEL_ENV_VAR, load()?.fish_model)
+}
+
+/// Resolve the 1Password reference for the Fish Audio API key with environment precedence.
+///
+/// # Errors
+///
+/// Returns an error when the environment variable is empty/invalid Unicode or configuration fails to load.
+pub fn effective_fish_api_key_op_ref() -> Result<Option<String>> {
+    effective_string_setting(FISH_API_KEY_OP_REF_ENV_VAR, load()?.fish_api_key_op_ref)
+}
+
 /// Resolve all settings for `config show`.
 ///
 /// # Errors
@@ -173,25 +329,107 @@ pub fn effective_torch_device() -> Result<Option<i32>> {
 /// Returns an error when any configured value is invalid or a default path
 /// cannot be resolved.
 pub fn effective() -> Result<EffectiveConfig> {
-    let backend = effective_backend(None)?.to_string();
-    let model_dir = effective_model_dir()?.unwrap_or_else(|| {
-        crate::paths::CacheHome::resolve()
-            .map_or_else(|_| PathBuf::from("models"), |cache| cache.0.join("models"))
-    });
+    let stored = load()?;
+    let backend = BackendSelection::parse(
+        environment_value(BACKEND_ENV_VAR)?
+            .as_deref()
+            .or(stored.backend.as_deref()),
+    )?
+    .to_string();
+    let model_dir = environment_value(MODEL_DIR_ENV_VAR)?
+        .or(stored.model_dir)
+        .map_or_else(
+            || {
+                crate::paths::CacheHome::resolve()
+                    .map_or_else(|_| PathBuf::from("models"), |cache| cache.0.join("models"))
+            },
+            PathBuf::from,
+        );
+    let torch_device = if let Some(value) = environment_value(TORCH_DEVICE_ENV_VAR)? {
+        Some(
+            value
+                .parse::<i32>()
+                .wrap_err_with(|| format!("{TORCH_DEVICE_ENV_VAR} is not an integer: {value:?}"))?,
+        )
+    } else {
+        stored.torch_device
+    };
     Ok(EffectiveConfig {
         backend,
         model_dir: model_dir.display().to_string(),
-        torch_model_dir: effective_torch_model_dir()?.map(|path| path.display().to_string()),
-        native_model_dir: effective_native_model_dir()?.map(|path| path.display().to_string()),
-        torch_device: effective_torch_device()?,
+        torch_model_dir: environment_value(TORCH_MODEL_DIR_ENV_VAR)?.or(stored.torch_model_dir),
+        native_model_dir: environment_value(NATIVE_MODEL_DIR_ENV_VAR)?.or(stored.native_model_dir),
+        torch_device,
+        windows_voice: effective_string_setting(WINDOWS_VOICE_ENV_VAR, stored.windows_voice)?,
+        google_voice: effective_string_setting(GOOGLE_VOICE_ENV_VAR, stored.google_voice)?,
+        google_language: effective_string_setting(GOOGLE_LANGUAGE_ENV_VAR, stored.google_language)?,
+        google_project: effective_string_setting(GOOGLE_PROJECT_ENV_VAR, stored.google_project)?,
+        google_api_key_op_ref: effective_string_setting(
+            GOOGLE_API_KEY_OP_REF_ENV_VAR,
+            stored.google_api_key_op_ref,
+        )?,
+        google_voice_clone_key_op_ref: effective_string_setting(
+            GOOGLE_VOICE_CLONE_KEY_OP_REF_ENV_VAR,
+            stored.google_voice_clone_key_op_ref,
+        )?,
+        fish_voice: effective_string_setting(FISH_VOICE_ENV_VAR, stored.fish_voice)?,
+        fish_model: effective_string_setting(FISH_MODEL_ENV_VAR, stored.fish_model)?,
+        fish_api_key_op_ref: effective_string_setting(
+            FISH_API_KEY_OP_REF_ENV_VAR,
+            stored.fish_api_key_op_ref,
+        )?,
     })
 }
 
-fn environment_value(name: &str) -> Result<Option<String>> {
+fn effective_string_setting(env_var: &str, stored: Option<String>) -> Result<Option<String>> {
+    Ok(environment_value(env_var)?.or(stored))
+}
+
+pub(crate) fn environment_value(name: &str) -> Result<Option<String>> {
     match env::var(name) {
         Ok(value) if value.trim().is_empty() => Err(eyre!("{name} cannot be empty")),
         Ok(value) => Ok(Some(value)),
         Err(env::VarError::NotPresent) => Ok(None),
         Err(env::VarError::NotUnicode(_)) => Err(eyre!("{name} is not valid Unicode")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stored_config_round_trips_all_provider_defaults() {
+        let original = StoredConfig {
+            backend: Some("google".into()),
+            model_dir: Some("/models".into()),
+            torch_model_dir: None,
+            native_model_dir: Some("/native".into()),
+            torch_device: Some(0),
+            windows_voice: Some("Microsoft Mark".into()),
+            google_voice: Some("en-US-Chirp3-HD-Charon".into()),
+            google_language: Some("en-US".into()),
+            google_project: Some("my-project".into()),
+            google_api_key_op_ref: Some("op://Vault/GoogleTTS/api-key".into()),
+            google_voice_clone_key_op_ref: Some("op://Vault/GoogleTTS/clone-key".into()),
+            fish_voice: Some("ref-1234".into()),
+            fish_model: Some("s3-pro".into()),
+            fish_api_key_op_ref: Some("op://Vault/FishAudio/api-key".into()),
+        };
+
+        let json = facet_json::to_string_pretty(&original).unwrap();
+        let decoded: StoredConfig = facet_json::from_str(&json).unwrap();
+        assert_eq!(decoded, original);
+    }
+
+    #[test]
+    fn stored_config_deserializes_legacy_minimal_json() {
+        let legacy = r#"{"backend":"cuda-native","native_model_dir":"C:\\models"}"#;
+        let decoded: StoredConfig = facet_json::from_str(legacy).unwrap();
+        assert_eq!(decoded.backend.as_deref(), Some("cuda-native"));
+        assert_eq!(decoded.native_model_dir.as_deref(), Some(r"C:\models"));
+        assert_eq!(decoded.windows_voice, None);
+        assert_eq!(decoded.google_voice, None);
+        assert_eq!(decoded.fish_model, None);
     }
 }

@@ -3,6 +3,7 @@ use crate::audio;
 use crate::cli::model_preparation_hint;
 use crate::cli::output::CliOutput;
 use crate::model_registry;
+use crate::providers::SynthesisRequest;
 use crate::runtime::GladosRuntime;
 use arbitrary::Arbitrary;
 use eyre::Context;
@@ -18,6 +19,56 @@ use std::time::Instant;
 
 const MAX_DEFAULT_OUTPUT_STEM_CHARS: usize = 80;
 
+/// Optional provider-specific synthesis flags shared by `say` and `write`.
+#[derive(Facet, Arbitrary, Debug, Default, PartialEq)]
+#[facet(rename_all = "kebab-case")]
+pub struct ProviderSynthesisArgs {
+    /// BCP-47 language code for Google Cloud TTS (e.g. `en-US`). Inferred from voice name when omitted.
+    #[facet(args::named)]
+    #[arbitrary(default)]
+    pub language: Option<String>,
+
+    /// Output WAV sample rate in Hertz (used by Windows, Google Cloud, and Fish Audio).
+    #[facet(args::named)]
+    #[arbitrary(default)]
+    pub sample_rate: Option<u32>,
+
+    /// Explicit API key for Google Cloud TTS or Fish Audio.
+    #[facet(args::named)]
+    #[arbitrary(default)]
+    pub api_key: Option<String>,
+
+    /// Explicit `OAuth2` bearer access token for Google Cloud TTS.
+    #[facet(args::named)]
+    #[arbitrary(default)]
+    pub access_token: Option<String>,
+
+    /// 1Password `op://...` secret reference for the provider API key.
+    #[facet(args::named)]
+    #[arbitrary(default)]
+    pub op_ref: Option<String>,
+
+    /// Google Cloud quota/billing project ID (`x-goog-user-project`) when using `--access-token`.
+    #[facet(args::named)]
+    #[arbitrary(default)]
+    pub google_project: Option<String>,
+
+    /// Google Instant Custom Voice cloning key (sensitive; never persisted).
+    #[facet(args::named)]
+    #[arbitrary(default)]
+    pub voice_clone_key: Option<String>,
+
+    /// Path to a file containing a Google Instant Custom Voice cloning key.
+    #[facet(args::named)]
+    #[arbitrary(default)]
+    pub voice_clone_key_file: Option<String>,
+
+    /// 1Password `op://...` secret reference for a Google Instant Custom Voice cloning key.
+    #[facet(args::named)]
+    #[arbitrary(default)]
+    pub voice_clone_key_op_ref: Option<String>,
+}
+
 /// Synthesize one utterance and play it. Audio is only written when an output
 /// destination is explicitly provided.
 #[derive(Facet, Arbitrary, Debug, PartialEq)]
@@ -26,12 +77,12 @@ pub struct SayArgs {
     #[facet(args::positional)]
     pub text: String,
 
-    /// Stable model identifier. Defaults to `glados`.
+    /// Model identifier (`glados` for local `GLaDOS`; e.g. `s3-pro` for Fish Audio).
     #[facet(args::named)]
     #[arbitrary(default)]
     pub model: Option<String>,
 
-    /// Speaker embedding to use. Defaults to `p2`.
+    /// Voice selector (`p1`/`p2` for `GLaDOS`, Windows voice name/token ID, Google voice name, or Fish `reference_id`).
     #[facet(args::named)]
     #[arbitrary(default)]
     pub voice: Option<String>,
@@ -47,12 +98,12 @@ pub struct SayArgs {
     #[arbitrary(default)]
     pub volume: Option<f32>,
 
-    /// Inference backend compiled into this executable: auto, libtorch or cuda-native.
+    /// Synthesis backend: `glados` (`auto`/`cuda-native`/`libtorch`), `windows` (`sapi`/`onecore`), `google` (`gcp`), or `fish`.
     #[facet(args::named)]
     #[arbitrary(default)]
     pub backend: Option<String>,
 
-    /// Interpret the positional input as IPA phones (`PhoneticXeus` modifiers are approximated).
+    /// Interpret the positional input as IPA phones (`PhoneticXeus` modifiers are approximated; `GLaDOS` only).
     #[facet(args::named, args::alias = "phones", default)]
     #[arbitrary(default)]
     pub phonemes: bool,
@@ -68,6 +119,11 @@ pub struct SayArgs {
     #[facet(args::named)]
     #[arbitrary(default)]
     pub output_dir: Option<String>,
+
+    /// Provider-specific voice, audio, and credential options.
+    #[facet(flatten, default)]
+    #[arbitrary(default)]
+    pub provider: ProviderSynthesisArgs,
 }
 
 /// Synthesize one utterance into a WAV file without playing it.
@@ -77,12 +133,12 @@ pub struct WriteArgs {
     #[facet(args::positional)]
     pub text: String,
 
-    /// Stable model identifier. Defaults to glados.
+    /// Model identifier (`glados` for local `GLaDOS`; e.g. `s3-pro` for Fish Audio).
     #[facet(args::named)]
     #[arbitrary(default)]
     pub model: Option<String>,
 
-    /// Speaker embedding to use. Defaults to p2.
+    /// Voice selector (`p1`/`p2` for `GLaDOS`, Windows voice name/token ID, Google voice name, or Fish `reference_id`).
     #[facet(args::named)]
     #[arbitrary(default)]
     pub voice: Option<String>,
@@ -92,12 +148,17 @@ pub struct WriteArgs {
     #[arbitrary(default)]
     pub speed: Option<f32>,
 
-    /// Inference backend compiled into this executable: auto, libtorch or cuda-native.
+    /// Output amplitude multiplier in the inclusive range 0.0..=1.0. Defaults to `1.0`.
+    #[facet(args::named)]
+    #[arbitrary(default)]
+    pub volume: Option<f32>,
+
+    /// Synthesis backend: `glados` (`auto`/`cuda-native`/`libtorch`), `windows` (`sapi`/`onecore`), `google` (`gcp`), or `fish`.
     #[facet(args::named)]
     #[arbitrary(default)]
     pub backend: Option<String>,
 
-    /// Interpret the positional input as IPA phones (`PhoneticXeus` modifiers are approximated).
+    /// Interpret the positional input as IPA phones (`PhoneticXeus` modifiers are approximated; `GLaDOS` only).
     #[facet(args::named, args::alias = "phones", default)]
     #[arbitrary(default)]
     pub phonemes: bool,
@@ -113,17 +174,20 @@ pub struct WriteArgs {
     #[facet(args::named)]
     #[arbitrary(default)]
     pub output_dir: Option<String>,
+
+    /// Provider-specific voice, audio, and credential options.
+    #[facet(flatten, default)]
+    #[arbitrary(default)]
+    pub provider: ProviderSynthesisArgs,
 }
 
 impl SayArgs {
     /// # Errors
     ///
-    /// Returns an error if the selected model is unknown or unprepared, the
-    /// text cannot be phonemized, or inference/output fails.
-    pub fn invoke(self) -> Result<CliOutput> {
+    /// Returns an error if the selected backend/model is unknown or unprepared,
+    /// credentials or voice resolution fail, or synthesis/playback fails.
+    pub async fn invoke(self) -> Result<CliOutput> {
         let budget = synthesis_completion_budget(self.text.len(), 1);
-        let model_id = self.model.as_deref().unwrap_or("glados");
-        let voice = self.voice.unwrap_or_else(|| "p2".to_string());
         let volume = validate_volume(self.volume.unwrap_or(1.0))?;
         let output = resolve_output_path(
             &self.text,
@@ -131,36 +195,56 @@ impl SayArgs {
             self.output.as_deref(),
         )?;
         let speed = validate_speed(self.speed.unwrap_or(1.0))?;
-        let (_model, runtime) = load_runtime(model_id, self.backend.as_deref())?;
-        let wav = synthesize_to_wav(&runtime, &self.text, self.phonemes, &voice, speed, volume)?;
+        let backend = crate::config::effective_backend(self.backend.as_deref())?;
+        let request = SynthesisRequest {
+            text: &self.text,
+            phonemes: self.phonemes,
+            model: self.model.as_deref(),
+            voice: self.voice.as_deref(),
+            speed,
+            volume,
+            language: self.provider.language.as_deref(),
+            sample_rate: self.provider.sample_rate,
+            api_key: self.provider.api_key.as_deref(),
+            access_token: self.provider.access_token.as_deref(),
+            op_ref: self.provider.op_ref.as_deref(),
+            google_project: self.provider.google_project.as_deref(),
+            voice_clone_key: self.provider.voice_clone_key.as_deref(),
+            voice_clone_key_file: self.provider.voice_clone_key_file.as_deref(),
+            voice_clone_key_op_ref: self.provider.voice_clone_key_op_ref.as_deref(),
+        };
+        let result = crate::providers::synthesize(backend, &request).await?;
         if let Some(output) = output.as_deref() {
-            write_wav_output(&runtime, output, &wav)?;
+            write_wav_bytes_output(output, &result.wav)?;
             emit_output_path(output, Some(budget))?;
             tracing::info!(output = %output.display(), "playing WAV output");
         } else {
             tracing::info!("playing in-memory WAV output");
         }
         let playback_started = Instant::now();
-        audio::play_wav_bytes(&wav)?;
+        audio::play_wav_bytes(&result.wav)?;
         tracing::info!(
             elapsed_ms = playback_started.elapsed().as_millis(),
+            backend = result.backend,
+            voice = %result.voice,
+            sample_rate_hz = result.sample_rate_hz,
             "WAV playback complete"
         );
-        // Playback time follows the produced PCM sample count; speed remains untouched.
-        let playback = pcm_playback_duration(wav.len(), runtime.sample_rate_hz());
-        Ok(CliOutput::none(Some(budget.saturating_add(playback))))
+        Ok(CliOutput::none(Some(
+            budget.saturating_add(result.playback_duration),
+        )))
     }
 }
 
 impl WriteArgs {
     /// # Errors
     ///
-    /// Returns an error if the selected model is unknown or unprepared, the
-    /// text cannot be phonemized, or inference/output fails.
-    pub fn invoke(self) -> Result<CliOutput> {
+    /// Returns an error if the output path is missing, the selected
+    /// backend/model is unknown or unprepared, credentials or voice resolution
+    /// fail, or synthesis/writing fails.
+    pub async fn invoke(self) -> Result<CliOutput> {
         let budget = synthesis_completion_budget(self.text.len(), 1);
-        let model_id = self.model.as_deref().unwrap_or("glados");
-        let voice = self.voice.unwrap_or_else(|| "p2".to_string());
+        let volume = validate_volume(self.volume.unwrap_or(1.0))?;
         let output = resolve_output_path(
             &self.text,
             self.output_dir.as_deref(),
@@ -170,19 +254,41 @@ impl WriteArgs {
             bail!("write requires --output <path> or --output-dir <directory>");
         };
         let speed = validate_speed(self.speed.unwrap_or(1.0))?;
-        let (_model, runtime) = load_runtime(model_id, self.backend.as_deref())?;
-        let wav = synthesize_to_wav(&runtime, &self.text, self.phonemes, &voice, speed, 1.0)?;
-        write_wav_output(&runtime, &output, &wav)?;
+        let backend = crate::config::effective_backend(self.backend.as_deref())?;
+        let request = SynthesisRequest {
+            text: &self.text,
+            phonemes: self.phonemes,
+            model: self.model.as_deref(),
+            voice: self.voice.as_deref(),
+            speed,
+            volume,
+            language: self.provider.language.as_deref(),
+            sample_rate: self.provider.sample_rate,
+            api_key: self.provider.api_key.as_deref(),
+            access_token: self.provider.access_token.as_deref(),
+            op_ref: self.provider.op_ref.as_deref(),
+            google_project: self.provider.google_project.as_deref(),
+            voice_clone_key: self.provider.voice_clone_key.as_deref(),
+            voice_clone_key_file: self.provider.voice_clone_key_file.as_deref(),
+            voice_clone_key_op_ref: self.provider.voice_clone_key_op_ref.as_deref(),
+        };
+        let result = crate::providers::synthesize(backend, &request).await?;
+        write_wav_bytes_output(&output, &result.wav)?;
         emit_output_path(&output, Some(budget))
     }
 }
 
-/// Resolve and load a prepared model for a synthesis-oriented command.
+/// Resolve and load a prepared local `GLaDOS` model for a synthesis-oriented command.
 pub(crate) fn load_runtime(
     model_id: &str,
     backend: Option<&str>,
 ) -> Result<(model_registry::ModelDefinition, GladosRuntime)> {
-    crate::config::effective_backend(backend)?;
+    let resolved_backend = crate::config::effective_backend(backend)?;
+    if !resolved_backend.is_glados() {
+        bail!(
+            "local GLaDOS runtime cannot be loaded for backend {resolved_backend}; pass --backend glados"
+        );
+    }
     let Some(model) = model_registry::find_model(model_id) else {
         bail!("unknown model {model_id:?}; known models: glados");
     };
@@ -246,7 +352,7 @@ pub(crate) fn synthesize_to_wav(
     runtime.wav_bytes(&samples)
 }
 
-fn validate_volume(volume: f32) -> Result<f32> {
+pub(crate) fn validate_volume(volume: f32) -> Result<f32> {
     if !volume.is_finite() || !(0.0..=1.0).contains(&volume) {
         bail!("--volume must be a finite number in the range 0.0..=1.0");
     }
@@ -267,9 +373,10 @@ fn scale_samples(mut samples: Vec<f32>, volume: f32) -> Vec<f32> {
     samples
 }
 
-pub(crate) fn write_wav_output(runtime: &GladosRuntime, output: &Path, wav: &[u8]) -> Result<()> {
+pub(crate) fn write_wav_bytes_output(output: &Path, wav: &[u8]) -> Result<()> {
     tracing::info!(output = %output.display(), "writing WAV output");
-    runtime.write_wav_bytes(output, wav)
+    fs::write(output, wav)
+        .wrap_err_with(|| format!("failed to write WAV output {}", output.display()))
 }
 
 pub(crate) fn emit_output_path(
@@ -462,27 +569,13 @@ pub(crate) fn synthesis_completion_budget(text_bytes: usize, runs: usize) -> std
         30_000_u64.saturating_add(blocks.saturating_mul(runs).saturating_mul(500)),
     )
 }
-fn pcm_playback_duration(wav_bytes: usize, sample_rate: u32) -> std::time::Duration {
-    // The existing encoder emits a 44-byte mono PCM16 header followed by samples.
-    let samples = u64::try_from(wav_bytes.saturating_sub(44) / 2).unwrap_or(u64::MAX);
-    std::time::Duration::from_millis(
-        samples
-            .saturating_mul(1000)
-            .div_ceil(u64::from(sample_rate).max(1)),
-    )
-}
 #[cfg(test)]
 mod completion_budget_tests {
     use super::*;
     #[test]
-    fn text_repeat_and_playback_work_extend_the_budget() {
+    fn text_and_repeat_work_extend_the_budget() {
         let short = synthesis_completion_budget(64, 1);
         assert!(synthesis_completion_budget(65, 1) > short);
         assert!(synthesis_completion_budget(64, 2) > short);
-        assert_eq!(
-            pcm_playback_duration(44 + 48_000, 24_000),
-            std::time::Duration::from_secs(1)
-        );
-        assert_eq!(pcm_playback_duration(44, 24_000), std::time::Duration::ZERO);
     }
 }

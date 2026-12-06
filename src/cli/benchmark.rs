@@ -92,7 +92,7 @@ impl BenchmarkArgs {
             warmup_count.saturating_add(measurement_count),
         ));
         let load_started = Instant::now();
-        let (_model, runtime) = load_runtime(model_id, None)?;
+        let (_model, runtime) = load_runtime(model_id, Some("glados"))?;
         let model_load_ms = load_started.elapsed().as_millis();
 
         let mut expected_sample_count = None;

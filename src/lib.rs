@@ -16,6 +16,7 @@ pub mod model_sources;
 #[cfg(feature = "tch-native")]
 pub mod native_glados;
 pub mod paths;
+pub mod providers;
 #[cfg_attr(feature = "cuda-native", path = "runtime_native.rs")]
 pub mod runtime;
 mod runtime_wav;

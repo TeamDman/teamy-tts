@@ -2432,6 +2432,7 @@ name = "teamy-tts"
 version = "0.1.0"
 dependencies = [
  "arbitrary",
+ "base64",
  "cc",
  "chrono",
  "color-eyre",

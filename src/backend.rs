@@ -1,30 +1,36 @@
-//! Select the inference backend compiled into this executable.
+//! Select the synthesis provider/backend used for speech commands.
 
 use eyre::Result;
 use std::fmt;
 
-/// Stable backend names shared by the default and CUDA-native builds.
+/// Stable backend names across local `GLaDOS`, Windows SAPI/`OneCore`, Google Cloud, and Fish Audio.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BackendSelection {
-    /// Resolve to the backend enabled at build time.
+    /// Resolve to the local `GLaDOS` backend enabled at build time.
     #[default]
     Auto,
-    /// Explicitly select tch/LibTorch.
+    /// Explicitly select local `GLaDOS` via `tch`/`LibTorch`.
     LibTorch,
-    /// Source-defined CUDA model without `LibTorch`.
+    /// Source-defined CUDA `GLaDOS` model without `LibTorch`.
     NativeCuda,
+    /// Native Windows SAPI and `OneCore` voices via COM.
+    Windows,
+    /// Google Cloud Text-to-Speech REST API.
+    Google,
+    /// Fish Audio REST API.
+    Fish,
 }
 
 impl BackendSelection {
-    /// Parse the stable configuration spelling.
+    /// Parse the stable configuration or CLI backend spelling.
     ///
     /// # Errors
     ///
-    /// Returns an error when a caller supplies a backend name other than the
-    /// accepted compatibility spellings.
+    /// Returns an error when a caller supplies an unknown backend name or a
+    /// local `GLaDOS` runtime that was not compiled into this build.
     pub fn parse(value: Option<&str>) -> Result<Self> {
         match value.map(str::trim).map(str::to_ascii_lowercase).as_deref() {
-            None | Some("auto") => Ok(if cfg!(feature = "cuda-native") {
+            None | Some("auto" | "glados") => Ok(if cfg!(feature = "cuda-native") {
                 Self::NativeCuda
             } else {
                 Self::LibTorch
@@ -33,8 +39,11 @@ impl BackendSelection {
             Some("libtorch" | "torchscript" | "tch") if cfg!(feature = "tch-native") => {
                 Ok(Self::LibTorch)
             }
+            Some("windows" | "sapi" | "onecore") => Ok(Self::Windows),
+            Some("google" | "gcp" | "google-cloud") => Ok(Self::Google),
+            Some("fish" | "fish-audio") => Ok(Self::Fish),
             Some(other) => Err(eyre::eyre!(
-                "backend {other:?} is unavailable in this build"
+                "backend {other:?} is unavailable in this build; supported backends: glados (auto/cuda-native/libtorch), windows (sapi/onecore), google (gcp/google-cloud), fish (fish-audio)"
             )),
         }
     }
@@ -46,12 +55,76 @@ impl BackendSelection {
             Self::Auto if cfg!(feature = "cuda-native") => "cuda-native",
             Self::Auto | Self::LibTorch => "libtorch",
             Self::NativeCuda => "cuda-native",
+            Self::Windows => "windows",
+            Self::Google => "google",
+            Self::Fish => "fish",
         }
+    }
+
+    /// Return `true` when this backend runs the local `GLaDOS` runtime.
+    #[must_use]
+    pub const fn is_glados(self) -> bool {
+        matches!(self, Self::Auto | Self::LibTorch | Self::NativeCuda)
     }
 }
 
 impl fmt::Display for BackendSelection {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_all_supported_backends_and_aliases() {
+        let default_glados = BackendSelection::parse(None).unwrap();
+        assert!(default_glados.is_glados());
+        assert_eq!(
+            BackendSelection::parse(Some("auto")).unwrap(),
+            default_glados
+        );
+        assert_eq!(
+            BackendSelection::parse(Some(" GLaDOS ")).unwrap(),
+            default_glados
+        );
+
+        #[cfg(feature = "cuda-native")]
+        {
+            assert_eq!(
+                BackendSelection::parse(Some("native")).unwrap(),
+                BackendSelection::NativeCuda
+            );
+            assert_eq!(
+                BackendSelection::parse(Some("cuda-native")).unwrap(),
+                BackendSelection::NativeCuda
+            );
+            assert_eq!(BackendSelection::NativeCuda.to_string(), "cuda-native");
+        }
+
+        for alias in ["windows", "SAPI", "onecore"] {
+            let parsed = BackendSelection::parse(Some(alias)).unwrap();
+            assert_eq!(parsed, BackendSelection::Windows);
+            assert_eq!(parsed.to_string(), "windows");
+            assert!(!parsed.is_glados());
+        }
+
+        for alias in ["google", "GCP", "google-cloud"] {
+            let parsed = BackendSelection::parse(Some(alias)).unwrap();
+            assert_eq!(parsed, BackendSelection::Google);
+            assert_eq!(parsed.to_string(), "google");
+            assert!(!parsed.is_glados());
+        }
+
+        for alias in ["fish", "fish-audio", "FISH"] {
+            let parsed = BackendSelection::parse(Some(alias)).unwrap();
+            assert_eq!(parsed, BackendSelection::Fish);
+            assert_eq!(parsed.to_string(), "fish");
+            assert!(!parsed.is_glados());
+        }
+
+        assert!(BackendSelection::parse(Some("unknown-provider")).is_err());
     }
 }

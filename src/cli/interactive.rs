@@ -10,7 +10,9 @@ use crate::cli::say::load_runtime;
 use crate::cli::say::resolve_output_path;
 use crate::cli::say::synthesize_to_wav;
 use crate::cli::say::validate_speed;
-use crate::cli::say::write_wav_output;
+use crate::cli::say::validate_volume;
+use crate::cli::say::write_wav_bytes_output;
+use crate::providers::SynthesisRequest;
 use arbitrary::Arbitrary;
 use eyre::Result;
 use facet::Facet;
@@ -77,18 +79,29 @@ impl InteractiveArgs {
     /// Returns an error if the model is unavailable, a line cannot be
     /// synthesized or written, or the operating system cannot play it.
     pub async fn invoke(self, cancellation_token: CancellationToken) -> Result<CliOutput> {
-        let model_id = self.model.as_deref().unwrap_or("glados");
-        let voice = self.voice.unwrap_or_else(|| "p2".to_string());
+        let backend = crate::config::effective_backend(self.backend.as_deref())?;
         let speed = validate_speed(self.speed.unwrap_or(1.0))?;
-        let volume = self.volume.unwrap_or(1.0);
+        let volume = validate_volume(self.volume.unwrap_or(1.0))?;
         let output_dir = self.output_dir.as_deref();
-        let (_model, runtime) = load_runtime(model_id, self.backend.as_deref())?;
+        let preloaded_glados = if backend.is_glados() {
+            let model_id = self.model.as_deref().unwrap_or("glados");
+            let (_model, runtime) = load_runtime(model_id, Some(backend.as_str()))?;
+            Some(runtime)
+        } else {
+            None
+        };
+        let voice_label = self.voice.as_deref().unwrap_or(if backend.is_glados() {
+            "p2"
+        } else {
+            "<default>"
+        });
         cancellation_token.bail_if_cancelled()?;
         let stdin_is_terminal = io::stdin().is_terminal();
         let (mut input_messages, reader_handle) = spawn_stdin_reader()?;
 
         tracing::info!(
-            voice = %voice,
+            backend = %backend,
+            voice = %voice_label,
             "interactive mode ready; enter text, or press Ctrl-D on an empty line to exit"
         );
         loop {
@@ -124,9 +137,31 @@ impl InteractiveArgs {
             }
 
             let output = resolve_output_path(text, output_dir, None)?;
-            let wav = synthesize_to_wav(&runtime, text, self.phonemes, &voice, speed, volume)?;
+            let wav = if let Some(runtime) = preloaded_glados.as_ref() {
+                let voice = self.voice.as_deref().unwrap_or("p2");
+                synthesize_to_wav(runtime, text, self.phonemes, voice, speed, volume)?
+            } else {
+                let request = SynthesisRequest {
+                    text,
+                    phonemes: self.phonemes,
+                    model: self.model.as_deref(),
+                    voice: self.voice.as_deref(),
+                    speed,
+                    volume,
+                    language: None,
+                    sample_rate: None,
+                    api_key: None,
+                    access_token: None,
+                    op_ref: None,
+                    google_project: None,
+                    voice_clone_key: None,
+                    voice_clone_key_file: None,
+                    voice_clone_key_op_ref: None,
+                };
+                crate::providers::synthesize(backend, &request).await?.wav
+            };
             if let Some(output) = output.as_deref() {
-                write_wav_output(&runtime, output, &wav)?;
+                write_wav_bytes_output(output, &wav)?;
                 // Interactive synthesis has no bounded completion point.
                 emit_output_path(output, None)?;
                 tracing::info!(output = %output.display(), "playing interactive WAV output");

@@ -565,7 +565,7 @@ fn check_deep_runtime(
         ));
         return;
     }
-    match crate::cli::say::load_runtime(model_id, None)
+    match crate::cli::say::load_runtime(model_id, Some("glados"))
         .and_then(|(_, runtime)| runtime.synthesize(DOCTOR_TEXT, "p2", 1.0))
     {
         Ok(samples) if !samples.is_empty() && samples.iter().all(|sample| sample.is_finite()) => {

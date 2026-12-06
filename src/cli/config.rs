@@ -22,6 +22,10 @@ pub struct ConfigArgs {
 }
 
 /// Configuration subcommands.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "Figue subcommand enum variants must be unboxed structs; ConfigCommand is constructed once per CLI invocation."
+)]
 #[derive(Facet, Arbitrary, Debug, PartialEq)]
 #[repr(u8)]
 pub enum ConfigCommand {
@@ -37,11 +41,11 @@ pub enum ConfigCommand {
 #[derive(Facet, Arbitrary, Debug, PartialEq)]
 pub struct ConfigShowArgs;
 
-/// Set remembered configuration settings.
+/// Set remembered non-secret configuration settings.
 #[derive(Facet, Arbitrary, Debug, PartialEq)]
 #[facet(rename_all = "kebab-case")]
 pub struct ConfigSetArgs {
-    /// Backend available in this build: auto, libtorch or cuda-native.
+    /// Default synthesis backend: `glados` (`auto`/`cuda-native`/`libtorch`), `windows`, `google`, or `fish`.
     #[facet(args::named)]
     #[arbitrary(default)]
     pub backend: Option<String>,
@@ -55,7 +59,8 @@ pub struct ConfigSetArgs {
     #[facet(args::named)]
     #[arbitrary(default)]
     pub torch_model_dir: Option<String>,
-    /// Directory containing native weights.safetensors and frontend.tsv.
+
+    /// Directory containing native `weights.safetensors` and `frontend.tsv`.
     #[facet(args::named)]
     #[arbitrary(default)]
     pub native_model_dir: Option<String>,
@@ -64,6 +69,51 @@ pub struct ConfigSetArgs {
     #[facet(args::named)]
     #[arbitrary(default)]
     pub torch_device: Option<i32>,
+
+    /// Default Windows SAPI/`OneCore` voice name or token ID.
+    #[facet(args::named)]
+    #[arbitrary(default)]
+    pub windows_voice: Option<String>,
+
+    /// Default Google Cloud TTS voice name (e.g. `en-US-Chirp3-HD-Charon`).
+    #[facet(args::named)]
+    #[arbitrary(default)]
+    pub google_voice: Option<String>,
+
+    /// Default Google Cloud TTS BCP-47 language code (e.g. `en-US`).
+    #[facet(args::named)]
+    #[arbitrary(default)]
+    pub google_language: Option<String>,
+
+    /// Default Google Cloud quota/billing project ID (`x-goog-user-project`).
+    #[facet(args::named)]
+    #[arbitrary(default)]
+    pub google_project: Option<String>,
+
+    /// 1Password `op://...` reference for the Google Cloud TTS API key (raw keys are never stored).
+    #[facet(args::named)]
+    #[arbitrary(default)]
+    pub google_api_key_op_ref: Option<String>,
+
+    /// 1Password `op://...` reference for the Google Instant Custom Voice cloning key (raw keys are never stored).
+    #[facet(args::named)]
+    #[arbitrary(default)]
+    pub google_voice_clone_key_op_ref: Option<String>,
+
+    /// Default Fish Audio voice (`reference_id`).
+    #[facet(args::named)]
+    #[arbitrary(default)]
+    pub fish_voice: Option<String>,
+
+    /// Default Fish Audio model header value (e.g. `s3-pro`).
+    #[facet(args::named)]
+    #[arbitrary(default)]
+    pub fish_model: Option<String>,
+
+    /// 1Password `op://...` reference for the Fish Audio API key (raw keys are never stored).
+    #[facet(args::named)]
+    #[arbitrary(default)]
+    pub fish_api_key_op_ref: Option<String>,
 }
 
 /// Clear remembered configuration settings.
@@ -88,6 +138,7 @@ pub struct ConfigClearArgs {
     #[facet(args::named, default)]
     #[arbitrary(default)]
     pub torch_model_dir: bool,
+
     /// Clear the remembered native tensor artifact directory.
     #[facet(args::named, default)]
     #[arbitrary(default)]
@@ -97,6 +148,51 @@ pub struct ConfigClearArgs {
     #[facet(args::named, default)]
     #[arbitrary(default)]
     pub torch_device: bool,
+
+    /// Clear the remembered Windows voice.
+    #[facet(args::named, default)]
+    #[arbitrary(default)]
+    pub windows_voice: bool,
+
+    /// Clear the remembered Google Cloud voice.
+    #[facet(args::named, default)]
+    #[arbitrary(default)]
+    pub google_voice: bool,
+
+    /// Clear the remembered Google Cloud language code.
+    #[facet(args::named, default)]
+    #[arbitrary(default)]
+    pub google_language: bool,
+
+    /// Clear the remembered Google Cloud project ID.
+    #[facet(args::named, default)]
+    #[arbitrary(default)]
+    pub google_project: bool,
+
+    /// Clear the remembered Google Cloud API key 1Password reference.
+    #[facet(args::named, default)]
+    #[arbitrary(default)]
+    pub google_api_key_op_ref: bool,
+
+    /// Clear the remembered Google voice cloning key 1Password reference.
+    #[facet(args::named, default)]
+    #[arbitrary(default)]
+    pub google_voice_clone_key_op_ref: bool,
+
+    /// Clear the remembered Fish Audio voice.
+    #[facet(args::named, default)]
+    #[arbitrary(default)]
+    pub fish_voice: bool,
+
+    /// Clear the remembered Fish Audio model.
+    #[facet(args::named, default)]
+    #[arbitrary(default)]
+    pub fish_model: bool,
+
+    /// Clear the remembered Fish Audio API key 1Password reference.
+    #[facet(args::named, default)]
+    #[arbitrary(default)]
+    pub fish_api_key_op_ref: bool,
 }
 
 #[derive(Facet, Debug)]
@@ -133,19 +229,31 @@ impl ConfigShowArgs {
 }
 
 impl ConfigSetArgs {
+    fn has_any_setting(&self) -> bool {
+        self.backend.is_some()
+            || self.model_dir.is_some()
+            || self.torch_model_dir.is_some()
+            || self.native_model_dir.is_some()
+            || self.torch_device.is_some()
+            || self.windows_voice.is_some()
+            || self.google_voice.is_some()
+            || self.google_language.is_some()
+            || self.google_project.is_some()
+            || self.google_api_key_op_ref.is_some()
+            || self.google_voice_clone_key_op_ref.is_some()
+            || self.fish_voice.is_some()
+            || self.fish_model.is_some()
+            || self.fish_api_key_op_ref.is_some()
+    }
+
     /// # Errors
     ///
     /// Returns an error when a setting is invalid or the file cannot be
     /// written.
     pub fn invoke(self) -> Result<CliOutput> {
-        if self.backend.is_none()
-            && self.model_dir.is_none()
-            && self.torch_model_dir.is_none()
-            && self.native_model_dir.is_none()
-            && self.torch_device.is_none()
-        {
+        if !self.has_any_setting() {
             bail!(
-                "config set requires at least one setting; use --backend, --model-dir, --torch-model-dir, --native-model-dir, or --torch-device"
+                "config set requires at least one setting; pass e.g. --backend, --windows-voice, --google-voice, --google-language, --google-project, --google-api-key-op-ref, --google-voice-clone-key-op-ref, --fish-voice, --fish-model, --fish-api-key-op-ref, or a model-dir flag"
             );
         }
 
@@ -166,6 +274,34 @@ impl ConfigSetArgs {
         if let Some(torch_device) = self.torch_device {
             stored.torch_device = Some(torch_device);
         }
+        if let Some(value) = self.windows_voice {
+            stored.windows_voice = Some(non_empty_value("--windows-voice", &value)?);
+        }
+        if let Some(value) = self.google_voice {
+            stored.google_voice = Some(non_empty_value("--google-voice", &value)?);
+        }
+        if let Some(value) = self.google_language {
+            stored.google_language = Some(non_empty_value("--google-language", &value)?);
+        }
+        if let Some(value) = self.google_project {
+            stored.google_project = Some(non_empty_value("--google-project", &value)?);
+        }
+        if let Some(value) = self.google_api_key_op_ref {
+            stored.google_api_key_op_ref = Some(valid_op_ref("--google-api-key-op-ref", &value)?);
+        }
+        if let Some(value) = self.google_voice_clone_key_op_ref {
+            stored.google_voice_clone_key_op_ref =
+                Some(valid_op_ref("--google-voice-clone-key-op-ref", &value)?);
+        }
+        if let Some(value) = self.fish_voice {
+            stored.fish_voice = Some(non_empty_value("--fish-voice", &value)?);
+        }
+        if let Some(value) = self.fish_model {
+            stored.fish_model = Some(non_empty_value("--fish-model", &value)?);
+        }
+        if let Some(value) = self.fish_api_key_op_ref {
+            stored.fish_api_key_op_ref = Some(valid_op_ref("--fish-api-key-op-ref", &value)?);
+        }
         save(&stored)?;
         Ok(CliOutput::facet(
             report()?,
@@ -175,19 +311,31 @@ impl ConfigSetArgs {
 }
 
 impl ConfigClearArgs {
+    const fn has_any_flag(&self) -> bool {
+        self.backend
+            || self.model_dir
+            || self.torch_model_dir
+            || self.native_model_dir
+            || self.torch_device
+            || self.windows_voice
+            || self.google_voice
+            || self.google_language
+            || self.google_project
+            || self.google_api_key_op_ref
+            || self.google_voice_clone_key_op_ref
+            || self.fish_voice
+            || self.fish_model
+            || self.fish_api_key_op_ref
+    }
+
     /// # Errors
     ///
     /// Returns an error when no setting was selected or the file cannot be
     /// written.
     pub fn invoke(self) -> Result<CliOutput> {
-        if !self.backend
-            && !self.model_dir
-            && !self.torch_model_dir
-            && !self.native_model_dir
-            && !self.torch_device
-        {
+        if !self.has_any_flag() {
             bail!(
-                "config clear requires at least one setting; use --backend, --model-dir, --torch-model-dir, --native-model-dir, or --torch-device"
+                "config clear requires at least one setting flag (e.g. --backend, --windows-voice, --google-voice, --fish-model)"
             );
         }
 
@@ -207,6 +355,33 @@ impl ConfigClearArgs {
         if self.torch_device {
             stored.torch_device = None;
         }
+        if self.windows_voice {
+            stored.windows_voice = None;
+        }
+        if self.google_voice {
+            stored.google_voice = None;
+        }
+        if self.google_language {
+            stored.google_language = None;
+        }
+        if self.google_project {
+            stored.google_project = None;
+        }
+        if self.google_api_key_op_ref {
+            stored.google_api_key_op_ref = None;
+        }
+        if self.google_voice_clone_key_op_ref {
+            stored.google_voice_clone_key_op_ref = None;
+        }
+        if self.fish_voice {
+            stored.fish_voice = None;
+        }
+        if self.fish_model {
+            stored.fish_model = None;
+        }
+        if self.fish_api_key_op_ref {
+            stored.fish_api_key_op_ref = None;
+        }
         save(&stored)?;
         Ok(CliOutput::facet(
             report()?,
@@ -223,6 +398,24 @@ fn report() -> Result<ConfigReport> {
     })
 }
 
+fn non_empty_value(flag: &str, value: &str) -> Result<String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        bail!("{flag} cannot be empty");
+    }
+    Ok(trimmed.to_string())
+}
+
+fn valid_op_ref(flag: &str, value: &str) -> Result<String> {
+    let trimmed = non_empty_value(flag, value)?;
+    if !trimmed.starts_with("op://") {
+        bail!(
+            "{flag} must be a 1Password secret reference starting with `op://` (never store raw keys in config.json)"
+        );
+    }
+    Ok(trimmed)
+}
+
 fn non_empty_path(flag: &str, value: String) -> Result<String> {
     if value.trim().is_empty() {
         bail!("{flag} cannot be empty");
@@ -234,4 +427,19 @@ fn non_empty_path(flag: &str, value: String) -> Result<String> {
         std::env::current_dir()?.join(path)
     };
     Ok(path.display().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn op_ref_validator_accepts_op_uris_and_rejects_raw_keys() {
+        assert_eq!(
+            valid_op_ref("--google-api-key-op-ref", " op://Vault/Google/api-key ").unwrap(),
+            "op://Vault/Google/api-key"
+        );
+        assert!(valid_op_ref("--google-api-key-op-ref", "AIzaSyFakeRawApiKey").is_err());
+        assert!(valid_op_ref("--fish-api-key-op-ref", "   ").is_err());
+    }
 }

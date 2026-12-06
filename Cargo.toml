@@ -13,6 +13,7 @@ documentation = "https://github.com/TeamDman/teamy-tts" # "https://docs.rs/crate
 
 [dependencies]
 arbitrary = { version = "1.4.1", features = ["derive"] }
+base64 = "0.22.1"
 "tch" = { version = "=0.24.0", optional = true }
 teamy-glados-native = { path = "native", optional = true }
 chrono = "0.4"
