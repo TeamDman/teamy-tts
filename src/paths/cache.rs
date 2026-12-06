@@ -1,5 +1,5 @@
 use directories_next::ProjectDirs;
-use eyre::bail;
+use eyre::eyre;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::LazyLock;
@@ -35,7 +35,7 @@ impl CacheHome {
         if let Some(project_dirs) = ProjectDirs::from("", "TeamDman", super::APP_CACHE_DIR_NAME) {
             Ok(CacheHome(project_dirs.cache_dir().to_path_buf()))
         } else {
-            bail!("Could not determine cache directory")
+            Err(eyre!("Could not determine cache directory"))
         }
     }
 }

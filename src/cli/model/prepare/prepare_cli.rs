@@ -45,20 +45,19 @@ impl ModelPrepareArgs {
     ///
     /// Returns an error if the model is unknown or the native bundle cannot be
     /// installed and verified.
-    #[expect(
-        clippy::unused_async,
-        reason = "Command invoke methods share the async CLI dispatch shape."
-    )]
-    pub async fn invoke(self) -> Result<CliOutput> {
+    pub fn invoke(self) -> Result<CliOutput> {
         #[cfg(feature = "cuda-native")]
         {
             if self.model != "glados" {
                 bail!("unknown model {:?}; known models: glados", self.model);
             }
-            return Ok(CliOutput::facet(crate::cuda_bundle::prepare(
-                self.source_dir.as_deref().map(std::path::Path::new),
-                self.source_archive.as_deref().map(std::path::Path::new),
-            )?));
+            Ok(CliOutput::facet(
+                crate::cuda_bundle::prepare(
+                    self.source_dir.as_deref().map(std::path::Path::new),
+                    self.source_archive.as_deref().map(std::path::Path::new),
+                )?,
+                Some(std::time::Duration::from_mins(2)),
+            ))
         }
         #[cfg(feature = "tch-native")]
         {
@@ -104,12 +103,15 @@ impl ModelPrepareArgs {
                     (source_archive, artifacts)
                 }
             };
-            Ok(CliOutput::facet(ModelPrepareReport {
-                model: model.id.to_string(),
-                source: source.display().to_string(),
-                prepared_dir: artifacts.root.display().to_string(),
-                artifact_count: artifacts.manifest.artifacts.len(),
-            }))
+            Ok(CliOutput::facet(
+                ModelPrepareReport {
+                    model: model.id.to_string(),
+                    source: source.display().to_string(),
+                    prepared_dir: artifacts.root.display().to_string(),
+                    artifact_count: artifacts.manifest.artifacts.len(),
+                },
+                Some(std::time::Duration::from_mins(2)),
+            ))
         }
     }
 }

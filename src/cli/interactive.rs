@@ -59,7 +59,7 @@ pub struct InteractiveArgs {
     #[arbitrary(default)]
     pub backend: Option<String>,
 
-    /// Interpret each input line as IPA phones (PhoneticXeus modifiers are approximated).
+    /// Interpret each input line as IPA phones (`PhoneticXeus` modifiers are approximated).
     #[facet(args::named, args::alias = "phones", default)]
     #[arbitrary(default)]
     pub phonemes: bool,
@@ -127,7 +127,8 @@ impl InteractiveArgs {
             let wav = synthesize_to_wav(&runtime, text, self.phonemes, &voice, speed, volume)?;
             if let Some(output) = output.as_deref() {
                 write_wav_output(&runtime, output, &wav)?;
-                emit_output_path(output)?;
+                // Interactive synthesis has no bounded completion point.
+                emit_output_path(output, None)?;
                 tracing::info!(output = %output.display(), "playing interactive WAV output");
             } else {
                 tracing::info!("playing interactive in-memory WAV output");
@@ -141,7 +142,8 @@ impl InteractiveArgs {
         }
 
         tracing::info!("interactive mode finished");
-        Ok(CliOutput::none())
+        // Interactive stdin and playback have a user-controlled lifetime.
+        Ok(CliOutput::none(None))
     }
 }
 

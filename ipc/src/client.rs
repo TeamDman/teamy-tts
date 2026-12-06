@@ -1,14 +1,13 @@
-use crate::{
-    pipe::{Endpoint, Pipe},
-    protocol::*,
-};
-use std::{
-    io,
-    os::windows::process::CommandExt,
-    path::Path,
-    process::{Command, Stdio},
-    time::{Duration, Instant},
-};
+use crate::pipe::Endpoint;
+use crate::pipe::Pipe;
+use crate::protocol::*;
+use std::io;
+use std::os::windows::process::CommandExt;
+use std::path::Path;
+use std::process::Command;
+use std::process::Stdio;
+use std::time::Duration;
+use std::time::Instant;
 
 pub struct Client {
     pipe: Pipe,
@@ -38,10 +37,9 @@ pub fn status(instance: &str) -> io::Result<Status> {
 }
 
 pub fn stop(instance: &str) -> io::Result<()> {
-    use windows::Win32::{
-        Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT},
-        System::Threading::WaitForSingleObject,
-    };
+    use windows::Win32::Foundation::WAIT_OBJECT_0;
+    use windows::Win32::Foundation::WAIT_TIMEOUT;
+    use windows::Win32::System::Threading::WaitForSingleObject;
     let endpoint = Endpoint::current(instance)?;
     let mut pipe = match Pipe::connect(&endpoint) {
         Ok(pipe) => pipe,

@@ -1,9 +1,9 @@
 //! The deployed HiFiGAN architecture as ordinary Rust code.
-use crate::{
-    cuda::{Buffer, Device},
-    weights::Weights,
-};
-use anyhow::{Result, ensure};
+use crate::cuda::Buffer;
+use crate::cuda::Device;
+use crate::weights::Weights;
+use anyhow::Result;
+use anyhow::ensure;
 use std::rc::Rc;
 
 #[derive(Debug)]

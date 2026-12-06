@@ -1,8 +1,12 @@
-use crate::{
-    acoustic::ForwardTacotron, cuda::Device, rnn::Dnn, vocoder::HiFiGan, weights::Weights,
-};
-use anyhow::{Result, ensure};
-use std::{path::Path, time::Instant};
+use crate::acoustic::ForwardTacotron;
+use crate::cuda::Device;
+use crate::rnn::Dnn;
+use crate::vocoder::HiFiGan;
+use crate::weights::Weights;
+use anyhow::Result;
+use anyhow::ensure;
+use std::path::Path;
+use std::time::Instant;
 fn compare(a: &[f32], b: &[f32]) -> Result<(f64, f32)> {
     ensure!(
         a.len() == b.len() && a.iter().all(|x| x.is_finite()),

@@ -1,5 +1,7 @@
-use serde::{Deserialize, Serialize};
-use std::io::{self, ErrorKind};
+use serde::Deserialize;
+use serde::Serialize;
+use std::io::ErrorKind;
+use std::io::{self};
 
 pub const VERSION: u16 = 1;
 pub const HEADER: usize = 20;

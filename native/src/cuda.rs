@@ -1,9 +1,11 @@
-use anyhow::{Result, anyhow, ensure};
-use std::{
-    ffi::{CStr, c_char, c_void},
-    ptr::NonNull,
-    rc::Rc,
-};
+use anyhow::Result;
+use anyhow::anyhow;
+use anyhow::ensure;
+use std::ffi::CStr;
+use std::ffi::c_char;
+use std::ffi::c_void;
+use std::ptr::NonNull;
+use std::rc::Rc;
 
 unsafe extern "C" {
     fn glados_error() -> *const c_char;

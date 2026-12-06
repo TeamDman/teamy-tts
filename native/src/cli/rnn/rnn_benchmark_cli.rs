@@ -1,10 +1,11 @@
-use crate::{
-    cuda::Device,
-    rnn::{Dnn, Rnn},
-    weights::Weights,
-};
-use anyhow::{Result, ensure};
-use std::{path::Path, time::Instant};
+use crate::cuda::Device;
+use crate::rnn::Dnn;
+use crate::rnn::Rnn;
+use crate::weights::Weights;
+use anyhow::Result;
+use anyhow::ensure;
+use std::path::Path;
+use std::time::Instant;
 pub fn run(args: Vec<String>) -> Result<()> {
     ensure!(args.len() == 3, "rnn WEIGHTS FIXTURE PREFIX");
     let weights = Weights::open(Path::new(&args[0]))?;

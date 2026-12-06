@@ -74,11 +74,11 @@ const SOURCES: &[SourceDefinition] = &[
 pub fn diagnostic_source_endpoints() -> Result<Vec<DiagnosticSourceEndpoint>> {
     #[cfg(feature = "cuda-native")]
     {
-        return Ok(vec![DiagnosticSourceEndpoint {
+        Ok(vec![DiagnosticSourceEndpoint {
             source: "Teamy",
             artifact: "cuda-native-bundle",
             url: Some(crate::cuda_bundle::source_url()?),
-        }]);
+        }])
     }
     #[cfg(feature = "tch-native")]
     {
@@ -393,7 +393,7 @@ fn configured_source_url(
 ) -> Result<Option<String>> {
     match std::env::var(environment_variable) {
         Ok(value) if !value.trim().is_empty() => Ok(Some(value)),
-        Ok(_) => bail!("{environment_variable} cannot be empty"),
+        Ok(_) => Err(eyre!("{environment_variable} cannot be empty")),
         Err(std::env::VarError::NotPresent) => Ok(default_url.map(str::to_owned)),
         Err(error) => Err(error).wrap_err_with(|| format!("failed to read {environment_variable}")),
     }

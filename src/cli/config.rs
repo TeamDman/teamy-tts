@@ -111,11 +111,11 @@ impl ConfigArgs {
     ///
     /// Returns an error when configuration cannot be read, validated, or
     /// written.
-    pub async fn invoke(self) -> Result<CliOutput> {
+    pub fn invoke(self) -> Result<CliOutput> {
         match self.command {
-            ConfigCommand::Show(args) => args.invoke().await,
-            ConfigCommand::Set(args) => args.invoke().await,
-            ConfigCommand::Clear(args) => args.invoke().await,
+            ConfigCommand::Show(args) => args.invoke(),
+            ConfigCommand::Set(args) => args.invoke(),
+            ConfigCommand::Clear(args) => args.invoke(),
         }
     }
 }
@@ -124,12 +124,11 @@ impl ConfigShowArgs {
     /// # Errors
     ///
     /// Returns an error when configuration cannot be read or resolved.
-    #[expect(
-        clippy::unused_async,
-        reason = "command invoke methods share the async CLI dispatch shape"
-    )]
-    pub async fn invoke(self) -> Result<CliOutput> {
-        Ok(CliOutput::facet(report()?))
+    pub fn invoke(self) -> Result<CliOutput> {
+        Ok(CliOutput::facet(
+            report()?,
+            Some(std::time::Duration::from_secs(1)),
+        ))
     }
 }
 
@@ -138,11 +137,7 @@ impl ConfigSetArgs {
     ///
     /// Returns an error when a setting is invalid or the file cannot be
     /// written.
-    #[expect(
-        clippy::unused_async,
-        reason = "command invoke methods share the async CLI dispatch shape"
-    )]
-    pub async fn invoke(self) -> Result<CliOutput> {
+    pub fn invoke(self) -> Result<CliOutput> {
         if self.backend.is_none()
             && self.model_dir.is_none()
             && self.torch_model_dir.is_none()
@@ -172,7 +167,10 @@ impl ConfigSetArgs {
             stored.torch_device = Some(torch_device);
         }
         save(&stored)?;
-        Ok(CliOutput::facet(report()?))
+        Ok(CliOutput::facet(
+            report()?,
+            Some(std::time::Duration::from_secs(1)),
+        ))
     }
 }
 
@@ -181,11 +179,7 @@ impl ConfigClearArgs {
     ///
     /// Returns an error when no setting was selected or the file cannot be
     /// written.
-    #[expect(
-        clippy::unused_async,
-        reason = "command invoke methods share the async CLI dispatch shape"
-    )]
-    pub async fn invoke(self) -> Result<CliOutput> {
+    pub fn invoke(self) -> Result<CliOutput> {
         if !self.backend
             && !self.model_dir
             && !self.torch_model_dir
@@ -214,7 +208,10 @@ impl ConfigClearArgs {
             stored.torch_device = None;
         }
         save(&stored)?;
-        Ok(CliOutput::facet(report()?))
+        Ok(CliOutput::facet(
+            report()?,
+            Some(std::time::Duration::from_secs(1)),
+        ))
     }
 }
 

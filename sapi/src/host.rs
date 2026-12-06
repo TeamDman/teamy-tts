@@ -1,18 +1,16 @@
 //! Real SAPI host operations used by CLI diagnostics and audio capture.
-use crate::{
-    WAVE_FORMAT_ID,
-    engine::pcm_format,
-    registration::{self, wide},
-};
-use std::{
-    path::Path,
-    ptr,
-    time::{Duration, Instant},
-};
-use windows::{
-    Win32::{Foundation::*, Media::Speech::*, System::Com::*},
-    core::*,
-};
+use crate::WAVE_FORMAT_ID;
+use crate::engine::pcm_format;
+use crate::registration::wide;
+use crate::registration::{self};
+use std::path::Path;
+use std::ptr;
+use std::time::Duration;
+use std::time::Instant;
+use windows::Win32::Foundation::*;
+use windows::Win32::Media::Speech::*;
+use windows::Win32::System::Com::*;
+use windows::core::*;
 
 struct Com;
 impl Com {

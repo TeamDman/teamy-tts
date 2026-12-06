@@ -1,19 +1,15 @@
 //! Real SAPI integration probe. Captures audio to files; never plays a test tone.
-use std::{
-    path::{Path, PathBuf},
-    time::{Duration, Instant},
-};
-use teamy_tts_sapi::{
-    WAVE_FORMAT_ID,
-    registration::{self, wide},
-};
-use windows::{
-    Win32::{
-        Media::{Audio::WAVEFORMATEX, Speech::*},
-        System::Com::*,
-    },
-    core::*,
-};
+use std::path::Path;
+use std::path::PathBuf;
+use std::time::Duration;
+use std::time::Instant;
+use teamy_tts_sapi::WAVE_FORMAT_ID;
+use teamy_tts_sapi::registration::wide;
+use teamy_tts_sapi::registration::{self};
+use windows::Win32::Media::Audio::WAVEFORMATEX;
+use windows::Win32::Media::Speech::*;
+use windows::Win32::System::Com::*;
+use windows::core::*;
 
 struct Com;
 impl Drop for Com {
@@ -240,7 +236,8 @@ fn native_probe(
     dir: &Path,
     before: &str,
 ) -> std::result::Result<(), Box<dyn std::error::Error>> {
-    use teamy_tts_ipc::{client::Client, protocol::*};
+    use teamy_tts_ipc::client::Client;
+    use teamy_tts_ipc::protocol::*;
     let instance = format!("sapi-probe-{}", std::process::id());
     struct Cleanup(String);
     impl Drop for Cleanup {

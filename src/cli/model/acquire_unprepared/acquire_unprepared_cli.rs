@@ -26,6 +26,7 @@ impl ModelAcquireUnpreparedArgs {
             bail!("the built-in glados model is missing from the model catalog");
         };
         let report = model_sources::acquire(model, &self.source, cancellation_token).await?;
-        Ok(CliOutput::facet(report))
+        // Acquisition has no finite transfer-size/rate contract.
+        Ok(CliOutput::facet(report, None))
     }
 }

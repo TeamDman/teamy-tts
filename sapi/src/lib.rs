@@ -6,15 +6,13 @@ pub mod host;
 pub mod registration;
 pub mod text;
 
-use std::{
-    ffi::c_void,
-    ptr,
-    sync::atomic::{AtomicUsize, Ordering},
-};
-use windows::{
-    Win32::{Foundation::*, System::Com::*},
-    core::*,
-};
+use std::ffi::c_void;
+use std::ptr;
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
+use windows::Win32::Foundation::*;
+use windows::Win32::System::Com::*;
+use windows::core::*;
 
 pub const ENGINE_CLSID: GUID = GUID::from_u128(0x3d190e91_1f23_4bf5_a136_36620c2e406e);
 pub const TEST_CLSID: GUID = GUID::from_u128(0x11b2f305_8aab_4360_9e2f_cc49d3535b2a);
@@ -70,13 +68,19 @@ impl IClassFactory_Impl for Factory_Impl {
         if lock.as_bool() {
             LOCKS.fetch_add(1, Ordering::SeqCst);
         } else {
-            let _ = LOCKS.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1));
+            let _ = LOCKS.try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1));
         }
         Ok(())
     }
 }
 
-/// COM loader entry point. The caller supplies valid GUID/output pointers.
+/// COM loader entry point.
+///
+/// # Safety
+///
+/// `class` and `iid` must be valid, properly aligned pointers to readable `GUID` values (or null,
+/// in which case `E_POINTER` is returned), and `out` must be valid for writes of a COM interface
+/// pointer (or null).
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn DllGetClassObject(
     class: *const GUID,

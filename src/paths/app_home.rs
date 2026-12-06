@@ -1,5 +1,5 @@
 use directories_next::ProjectDirs;
-use eyre::bail;
+use eyre::eyre;
 use std::env;
 use std::ops::Deref;
 use std::path::Path;
@@ -53,7 +53,7 @@ impl AppHome {
         if let Some(project_dirs) = ProjectDirs::from("", "TeamDman", super::APP_HOME_DIR_NAME) {
             Ok(AppHome(project_dirs.config_dir().to_path_buf()))
         } else {
-            bail!("Could not determine config directory")
+            Err(eyre!("Could not determine config directory"))
         }
     }
 

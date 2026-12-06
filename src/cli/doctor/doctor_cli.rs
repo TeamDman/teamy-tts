@@ -157,6 +157,11 @@ impl DoctorArgs {
         Ok(CliOutput::facet_with_csv(
             report.clone(),
             report.csv_projection(),
+            Some(std::time::Duration::from_secs(if self.deep {
+                120
+            } else {
+                30
+            })),
         ))
     }
 }

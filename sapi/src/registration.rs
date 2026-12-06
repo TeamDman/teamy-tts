@@ -1,9 +1,8 @@
 //! Explicit machine/per-user registration. Never changes the default voice.
 use std::path::Path;
-use windows::{
-    Win32::{Foundation::*, System::Registry::*},
-    core::*,
-};
+use windows::Win32::Foundation::*;
+use windows::Win32::System::Registry::*;
+use windows::core::*;
 
 pub const CLASS_KEY: &str = r"Software\Classes\CLSID\{3D190E91-1F23-4BF5-A136-36620C2E406E}";
 pub const TEST_CLASS_KEY: &str = r"Software\Classes\CLSID\{11B2F305-8AAB-4360-9E2F-CC49D3535B2A}";

@@ -43,11 +43,14 @@ impl PhonemizeArgs {
     ///
     /// Returns an error if the selected model is unknown or unprepared, the
     /// frontend artifacts cannot be loaded, or phonemization fails.
-    #[expect(
-        clippy::unused_async,
-        reason = "Command invoke methods share the async CLI dispatch shape."
-    )]
-    pub async fn invoke(self) -> Result<CliOutput> {
+    pub fn invoke(self) -> Result<CliOutput> {
+        let threshold = Some(std::time::Duration::from_millis(
+            5000_u64.saturating_add(
+                u64::try_from(self.text.len().div_ceil(64))
+                    .unwrap_or(u64::MAX)
+                    .saturating_mul(10),
+            ),
+        ));
         let model_id = self.model.as_deref().unwrap_or("glados");
         let (model, frontend) = load_text_frontend(model_id)?;
         let started = Instant::now();
@@ -60,11 +63,14 @@ impl PhonemizeArgs {
             "phonemization complete"
         );
 
-        Ok(CliOutput::facet(PhonemizeReport {
-            model: model.id.to_string(),
-            phonemes,
-            token_ids,
-        }))
+        Ok(CliOutput::facet(
+            PhonemizeReport {
+                model: model.id.to_string(),
+                phonemes,
+                token_ids,
+            },
+            threshold,
+        ))
     }
 }
 

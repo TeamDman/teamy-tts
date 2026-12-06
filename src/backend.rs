@@ -11,7 +11,7 @@ pub enum BackendSelection {
     Auto,
     /// Explicitly select tch/LibTorch.
     LibTorch,
-    /// Source-defined CUDA model without LibTorch.
+    /// Source-defined CUDA model without `LibTorch`.
     NativeCuda,
 }
 
@@ -33,9 +33,9 @@ impl BackendSelection {
             Some("libtorch" | "torchscript" | "tch") if cfg!(feature = "tch-native") => {
                 Ok(Self::LibTorch)
             }
-            Some(other) => {
-                eyre::bail!("backend {other:?} is unavailable in this build")
-            }
+            Some(other) => Err(eyre::eyre!(
+                "backend {other:?} is unavailable in this build"
+            )),
         }
     }
 

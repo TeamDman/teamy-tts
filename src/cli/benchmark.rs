@@ -80,17 +80,17 @@ impl BenchmarkArgs {
     ///
     /// Returns an error if model loading, synthesis, or the correctness gate
     /// fails.
-    #[expect(
-        clippy::unused_async,
-        reason = "Command invoke methods share the async CLI dispatch shape."
-    )]
-    pub async fn invoke(self) -> Result<CliOutput> {
+    pub fn invoke(self) -> Result<CliOutput> {
         let model_id = self.model.as_deref().unwrap_or("glados");
         let voice = self.voice.as_deref().unwrap_or("p2");
         let alpha = self.alpha.unwrap_or(1.0);
         let warmup_count = self.warmups.unwrap_or(2);
         let measurement_count = self.measurements.unwrap_or(5).max(1);
 
+        let threshold = Some(crate::cli::say::synthesis_completion_budget(
+            self.text.len(),
+            warmup_count.saturating_add(measurement_count),
+        ));
         let load_started = Instant::now();
         let (_model, runtime) = load_runtime(model_id, None)?;
         let model_load_ms = load_started.elapsed().as_millis();
@@ -155,20 +155,23 @@ impl BenchmarkArgs {
         let audio_duration_ms =
             (sample_count as u128 * 1000) / u128::from(runtime.sample_rate_hz());
 
-        Ok(CliOutput::facet(BenchmarkReport {
-            backend: runtime.backend_kind().to_string(),
-            model: model_id.to_string(),
-            text: self.text,
-            model_load_ms,
-            warmup_count,
-            measurement_count,
-            measurement_ms,
-            median_ms,
-            p95_ms,
-            sample_count,
-            audio_duration_ms,
-            correctness_passed: true,
-            correctness_gate,
-        }))
+        Ok(CliOutput::facet(
+            BenchmarkReport {
+                backend: runtime.backend_kind().to_string(),
+                model: model_id.to_string(),
+                text: self.text,
+                model_load_ms,
+                warmup_count,
+                measurement_count,
+                measurement_ms,
+                median_ms,
+                p95_ms,
+                sample_count,
+                audio_duration_ms,
+                correctness_passed: true,
+                correctness_gate,
+            },
+            threshold,
+        ))
     }
 }

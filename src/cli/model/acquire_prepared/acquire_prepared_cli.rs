@@ -30,8 +30,10 @@ impl ModelAcquirePreparedArgs {
     pub async fn invoke(self, cancellation_token: CancellationToken) -> Result<CliOutput> {
         #[cfg(feature = "cuda-native")]
         {
+            // Acquisition has no finite transfer-size/rate contract.
             return Ok(CliOutput::facet(
                 crate::cuda_bundle::acquire(&self.source, cancellation_token).await?,
+                None,
             ));
         }
         #[cfg(feature = "tch-native")]
@@ -48,19 +50,23 @@ impl ModelAcquirePreparedArgs {
                 true,
             )?;
 
-            Ok(CliOutput::facet(ModelAcquirePreparedReport {
-                model: report.model,
-                source: report.source,
-                source_display_name: report.source_display_name,
-                source_url: report.source_url,
-                archive_path: report.archive_path,
-                acquisition_receipt_path: report.acquisition_receipt_path,
-                bytes: report.bytes,
-                sha256: report.sha256,
-                verified: report.verified,
-                prepared_dir: prepared.root.display().to_string(),
-                artifact_count: prepared.manifest.artifacts.len(),
-            }))
+            // Acquisition has no finite transfer-size/rate contract.
+            Ok(CliOutput::facet(
+                ModelAcquirePreparedReport {
+                    model: report.model,
+                    source: report.source,
+                    source_display_name: report.source_display_name,
+                    source_url: report.source_url,
+                    archive_path: report.archive_path,
+                    acquisition_receipt_path: report.acquisition_receipt_path,
+                    bytes: report.bytes,
+                    sha256: report.sha256,
+                    verified: report.verified,
+                    prepared_dir: prepared.root.display().to_string(),
+                    artifact_count: prepared.manifest.artifacts.len(),
+                },
+                None,
+            ))
         }
     }
 }

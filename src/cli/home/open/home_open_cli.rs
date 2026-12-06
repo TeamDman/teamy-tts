@@ -13,11 +13,7 @@ impl HomeOpenArgs {
     ///
     /// This function will return an error if the home directory cannot be created
     /// or the file manager cannot be launched.
-    #[expect(
-        clippy::unused_async,
-        reason = "command invoke methods share the async CLI dispatch shape"
-    )]
-    pub async fn invoke(self) -> Result<CliOutput> {
+    pub fn invoke(self) -> Result<CliOutput> {
         crate::paths::APP_HOME.ensure_dir()?;
         open::that_detached(crate::paths::APP_HOME.0.as_path()).wrap_err_with(|| {
             format!(
@@ -25,6 +21,6 @@ impl HomeOpenArgs {
                 crate::paths::APP_HOME.0.display()
             )
         })?;
-        Ok(CliOutput::none())
+        Ok(CliOutput::none(Some(std::time::Duration::from_secs(3))))
     }
 }

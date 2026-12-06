@@ -14,7 +14,10 @@ impl StopArgs {
         #[cfg(all(windows, feature = "cuda-native"))]
         {
             teamy_tts_ipc::client::stop(self.instance.as_deref().unwrap_or("main"))?;
-            Ok(CliOutput::facet("Worker stopped.".to_string()))
+            Ok(CliOutput::facet(
+                "Worker stopped.".to_string(),
+                Some(std::time::Duration::from_secs(5)),
+            ))
         }
         #[cfg(not(all(windows, feature = "cuda-native")))]
         {

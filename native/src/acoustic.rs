@@ -1,11 +1,13 @@
 //! Source-defined deployed MultiForwardTacotron, batch one, inference only.
 //! All feature planes use [channel,time]; cuDNN boundaries transpose explicitly.
-use crate::{
-    cuda::{Buffer, Device},
-    rnn::{Dnn, Rnn},
-    weights::Weights,
-};
-use anyhow::{Context, Result, ensure};
+use crate::cuda::Buffer;
+use crate::cuda::Device;
+use crate::rnn::Dnn;
+use crate::rnn::Rnn;
+use crate::weights::Weights;
+use anyhow::Context;
+use anyhow::Result;
+use anyhow::ensure;
 use std::rc::Rc;
 
 struct Conv {

@@ -52,7 +52,7 @@ pub struct SayArgs {
     #[arbitrary(default)]
     pub backend: Option<String>,
 
-    /// Interpret the positional input as IPA phones (PhoneticXeus modifiers are approximated).
+    /// Interpret the positional input as IPA phones (`PhoneticXeus` modifiers are approximated).
     #[facet(args::named, args::alias = "phones", default)]
     #[arbitrary(default)]
     pub phonemes: bool,
@@ -97,7 +97,7 @@ pub struct WriteArgs {
     #[arbitrary(default)]
     pub backend: Option<String>,
 
-    /// Interpret the positional input as IPA phones (PhoneticXeus modifiers are approximated).
+    /// Interpret the positional input as IPA phones (`PhoneticXeus` modifiers are approximated).
     #[facet(args::named, args::alias = "phones", default)]
     #[arbitrary(default)]
     pub phonemes: bool,
@@ -120,11 +120,8 @@ impl SayArgs {
     ///
     /// Returns an error if the selected model is unknown or unprepared, the
     /// text cannot be phonemized, or inference/output fails.
-    #[expect(
-        clippy::unused_async,
-        reason = "Command invoke methods share the async CLI dispatch shape."
-    )]
-    pub async fn invoke(self) -> Result<CliOutput> {
+    pub fn invoke(self) -> Result<CliOutput> {
+        let budget = synthesis_completion_budget(self.text.len(), 1);
         let model_id = self.model.as_deref().unwrap_or("glados");
         let voice = self.voice.unwrap_or_else(|| "p2".to_string());
         let volume = validate_volume(self.volume.unwrap_or(1.0))?;
@@ -138,7 +135,7 @@ impl SayArgs {
         let wav = synthesize_to_wav(&runtime, &self.text, self.phonemes, &voice, speed, volume)?;
         if let Some(output) = output.as_deref() {
             write_wav_output(&runtime, output, &wav)?;
-            emit_output_path(output)?;
+            emit_output_path(output, Some(budget))?;
             tracing::info!(output = %output.display(), "playing WAV output");
         } else {
             tracing::info!("playing in-memory WAV output");
@@ -149,7 +146,9 @@ impl SayArgs {
             elapsed_ms = playback_started.elapsed().as_millis(),
             "WAV playback complete"
         );
-        Ok(CliOutput::none())
+        // Playback time follows the produced PCM sample count; speed remains untouched.
+        let playback = pcm_playback_duration(wav.len(), runtime.sample_rate_hz());
+        Ok(CliOutput::none(Some(budget.saturating_add(playback))))
     }
 }
 
@@ -158,11 +157,8 @@ impl WriteArgs {
     ///
     /// Returns an error if the selected model is unknown or unprepared, the
     /// text cannot be phonemized, or inference/output fails.
-    #[expect(
-        clippy::unused_async,
-        reason = "Command invoke methods share the async CLI dispatch shape."
-    )]
-    pub async fn invoke(self) -> Result<CliOutput> {
+    pub fn invoke(self) -> Result<CliOutput> {
+        let budget = synthesis_completion_budget(self.text.len(), 1);
         let model_id = self.model.as_deref().unwrap_or("glados");
         let voice = self.voice.unwrap_or_else(|| "p2".to_string());
         let output = resolve_output_path(
@@ -177,7 +173,7 @@ impl WriteArgs {
         let (_model, runtime) = load_runtime(model_id, self.backend.as_deref())?;
         let wav = synthesize_to_wav(&runtime, &self.text, self.phonemes, &voice, speed, 1.0)?;
         write_wav_output(&runtime, &output, &wav)?;
-        emit_output_path(&output)
+        emit_output_path(&output, Some(budget))
     }
 }
 
@@ -276,12 +272,15 @@ pub(crate) fn write_wav_output(runtime: &GladosRuntime, output: &Path, wav: &[u8
     runtime.write_wav_bytes(output, wav)
 }
 
-pub(crate) fn emit_output_path(output: &Path) -> Result<CliOutput> {
+pub(crate) fn emit_output_path(
+    output: &Path,
+    threshold: Option<std::time::Duration>,
+) -> Result<CliOutput> {
     println!("{}", output.display());
     std::io::stdout()
         .flush()
         .wrap_err("failed to flush written audio path")?;
-    Ok(CliOutput::none())
+    Ok(CliOutput::none(threshold))
 }
 
 pub(crate) fn resolve_output_path(
@@ -450,5 +449,40 @@ mod tests {
         assert!(validate_speed(-1.0).is_err());
         assert!(validate_speed(f32::INFINITY).is_err());
         assert!(validate_speed(f32::NAN).is_err());
+    }
+}
+
+/// Expected cold startup and text workload, independent of measured runtime.
+pub(crate) fn synthesis_completion_budget(text_bytes: usize, runs: usize) -> std::time::Duration {
+    let blocks = u64::try_from(text_bytes.div_ceil(64))
+        .unwrap_or(u64::MAX)
+        .max(1);
+    let runs = u64::try_from(runs).unwrap_or(u64::MAX);
+    std::time::Duration::from_millis(
+        30_000_u64.saturating_add(blocks.saturating_mul(runs).saturating_mul(500)),
+    )
+}
+fn pcm_playback_duration(wav_bytes: usize, sample_rate: u32) -> std::time::Duration {
+    // The existing encoder emits a 44-byte mono PCM16 header followed by samples.
+    let samples = u64::try_from(wav_bytes.saturating_sub(44) / 2).unwrap_or(u64::MAX);
+    std::time::Duration::from_millis(
+        samples
+            .saturating_mul(1000)
+            .div_ceil(u64::from(sample_rate).max(1)),
+    )
+}
+#[cfg(test)]
+mod completion_budget_tests {
+    use super::*;
+    #[test]
+    fn text_repeat_and_playback_work_extend_the_budget() {
+        let short = synthesis_completion_budget(64, 1);
+        assert!(synthesis_completion_budget(65, 1) > short);
+        assert!(synthesis_completion_budget(64, 2) > short);
+        assert_eq!(
+            pcm_playback_duration(44 + 48_000, 24_000),
+            std::time::Duration::from_secs(1)
+        );
+        assert_eq!(pcm_playback_duration(44, 24_000), std::time::Duration::ZERO);
     }
 }

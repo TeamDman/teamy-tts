@@ -31,11 +31,11 @@ impl CacheArgs {
     /// # Errors
     ///
     /// This function will return an error if the subcommand fails.
-    pub async fn invoke(self) -> Result<CliOutput> {
+    pub fn invoke(self) -> Result<CliOutput> {
         match self.command {
-            CacheCommand::Clean(args) => args.invoke().await,
-            CacheCommand::Open(args) => args.invoke().await,
-            CacheCommand::Show(args) => args.invoke().await,
+            CacheCommand::Clean(args) => args.invoke(),
+            CacheCommand::Open(args) => args.invoke(),
+            CacheCommand::Show(args) => args.invoke(),
         }
     }
 }

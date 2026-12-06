@@ -2,9 +2,9 @@
 
 use crate::frontend::GladosFrontend;
 use crate::frontend_model::GladosPhonemizer;
-use crate::runtime_wav::encode_pcm16_wav;
 use crate::model_registry::PreparedModelArtifacts;
 use crate::native_glados::tch_torchscript::TchTorchScriptRuntime;
+use crate::runtime_wav::encode_pcm16_wav;
 use eyre::Context;
 use eyre::bail;
 use std::path::Path;

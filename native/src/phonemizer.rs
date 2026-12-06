@@ -1,9 +1,10 @@
 //! DeepPhonemizer's six-layer forward transformer, expressed as native operations.
-use crate::{
-    cuda::{Buffer, Device},
-    weights::Weights,
-};
-use anyhow::{Context, Result, ensure};
+use crate::cuda::Buffer;
+use crate::cuda::Device;
+use crate::weights::Weights;
+use anyhow::Context;
+use anyhow::Result;
+use anyhow::ensure;
 use std::rc::Rc;
 
 const TEXT_SYMBOLS: &str = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZäöüÄÖÜß'";

@@ -4,7 +4,7 @@ use crate::backend::BackendSelection;
 use crate::paths::APP_HOME;
 use eyre::Context;
 use eyre::Result;
-use eyre::bail;
+use eyre::eyre;
 use facet::Facet;
 use std::env;
 use std::fs;
@@ -189,9 +189,9 @@ pub fn effective() -> Result<EffectiveConfig> {
 
 fn environment_value(name: &str) -> Result<Option<String>> {
     match env::var(name) {
-        Ok(value) if value.trim().is_empty() => bail!("{name} cannot be empty"),
+        Ok(value) if value.trim().is_empty() => Err(eyre!("{name} cannot be empty")),
         Ok(value) => Ok(Some(value)),
         Err(env::VarError::NotPresent) => Ok(None),
-        Err(env::VarError::NotUnicode(_)) => bail!("{name} is not valid Unicode"),
+        Err(env::VarError::NotUnicode(_)) => Err(eyre!("{name} is not valid Unicode")),
     }
 }

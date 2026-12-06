@@ -21,6 +21,11 @@ impl TestArgs {
     pub fn invoke(self) -> eyre::Result<CliOutput> {
         #[cfg(all(windows, feature = "cuda-native"))]
         {
+            // Include expected speech length, never the measured synthesis elapsed time.
+            let threshold = Some(crate::cli::say::synthesis_completion_budget(
+                self.text.as_deref().map_or(36, str::len),
+                1,
+            ));
             let elapsed = teamy_tts_sapi::host::speak(
                 !self.per_user,
                 self.text
@@ -28,12 +33,15 @@ impl TestArgs {
                     .unwrap_or("Hello, friend. Teamy speech is ready."),
                 self.output.as_deref().map(std::path::Path::new),
             )?;
-            Ok(CliOutput::facet(format!(
-                "SAPI synthesis completed in {} ms{}",
-                elapsed.as_millis(),
-                self.output
-                    .map_or_else(String::new, |p| format!("; wrote {p}"))
-            )))
+            Ok(CliOutput::facet(
+                format!(
+                    "SAPI synthesis completed in {} ms{}",
+                    elapsed.as_millis(),
+                    self.output
+                        .map_or_else(String::new, |p| format!("; wrote {p}"))
+                ),
+                threshold,
+            ))
         }
         #[cfg(not(all(windows, feature = "cuda-native")))]
         {

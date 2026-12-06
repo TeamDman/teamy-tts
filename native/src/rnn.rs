@@ -1,16 +1,17 @@
 //! Direct cuDNN recurrent inference. Model topology and weights stay in Rust.
 //! Signatures follow NVIDIA's cudnn_adv v8 RNN API (supported by cuDNN 9).
-use crate::{
-    cuda::{Buffer, Device},
-    weights::Weights,
-};
-use anyhow::{Context, Result, ensure};
+use crate::cuda::Buffer;
+use crate::cuda::Device;
+use crate::weights::Weights;
+use anyhow::Context;
+use anyhow::Result;
+use anyhow::ensure;
 use libloading::Library;
-use std::{
-    ffi::{CStr, c_char, c_void},
-    ptr,
-    rc::Rc,
-};
+use std::ffi::CStr;
+use std::ffi::c_char;
+use std::ffi::c_void;
+use std::ptr;
+use std::rc::Rc;
 type Ptr = *mut c_void;
 const CUDNN_RNN_DOUBLE_BIAS: i32 = 2;
 const CUDNN_FMA_MATH: i32 = 3;

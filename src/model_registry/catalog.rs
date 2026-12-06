@@ -88,6 +88,21 @@ pub fn report_for(model: ModelDefinition) -> eyre::Result<ModelReport> {
     let native_bundle_archive_path = native_bundle_archive_path(model);
     let native_bundle_acquisition_receipt_path = native_bundle_acquisition_receipt_path(model);
     let prepared_manifest_path = prepared_manifest_path(model)?;
+    let cuda = crate::cuda_bundle::catalog()?;
+    let cuda_prepared = crate::cuda_bundle::installed_path()?;
+    #[cfg(feature = "cuda-native")]
+    let status = if crate::config::effective_native_model_dir()?.is_some_and(|p| {
+        p.join("weights.safetensors").is_file() && p.join("frontend.tsv").is_file()
+    }) {
+        "cuda-native-configured"
+    } else if cuda_prepared.is_dir() {
+        "cuda-native-prepared"
+    } else if crate::cuda_bundle::archive_path()?.is_file() {
+        "cuda-native-archive-present"
+    } else {
+        "not-acquired"
+    };
+    #[cfg(not(feature = "cuda-native"))]
     let status = if prepared_manifest_path.is_file() {
         match super::inspect_prepared_model_dir(model) {
             Ok(_) => "prepared",
@@ -103,24 +118,6 @@ pub fn report_for(model: ModelDefinition) -> eyre::Result<ModelReport> {
         "raw-archive-present"
     } else {
         "not-acquired"
-    };
-
-    let cuda = crate::cuda_bundle::catalog()?;
-    let cuda_prepared = crate::cuda_bundle::installed_path()?;
-    #[cfg(feature = "cuda-native")]
-    let status = {
-        let _legacy_status = status;
-        if crate::config::effective_native_model_dir()?.is_some_and(|p| {
-            p.join("weights.safetensors").is_file() && p.join("frontend.tsv").is_file()
-        }) {
-            "cuda-native-configured"
-        } else if cuda_prepared.is_dir() {
-            "cuda-native-prepared"
-        } else if crate::cuda_bundle::archive_path()?.is_file() {
-            "cuda-native-archive-present"
-        } else {
-            "not-acquired"
-        }
     };
     Ok(ModelReport {
         runtime_format: if cfg!(feature = "cuda-native") {

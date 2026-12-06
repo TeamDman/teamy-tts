@@ -1,6 +1,10 @@
-use crate::{cuda::Device, vocoder::HiFiGan, weights::Weights};
-use anyhow::{Result, ensure};
-use std::{path::Path, time::Instant};
+use crate::cuda::Device;
+use crate::vocoder::HiFiGan;
+use crate::weights::Weights;
+use anyhow::Result;
+use anyhow::ensure;
+use std::path::Path;
+use std::time::Instant;
 
 pub fn run(args: Vec<String>) -> Result<()> {
     ensure!(

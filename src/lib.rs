@@ -6,6 +6,7 @@ pub mod backend;
 pub mod cli;
 pub mod config;
 pub mod cuda_bundle;
+pub mod elapsed_duration;
 pub mod frontend;
 #[cfg(feature = "tch-native")]
 pub mod frontend_model;
@@ -116,9 +117,24 @@ pub fn main() -> eyre::Result<()> {
 
     // Invoke whatever command was requested and render its output once at the top level
     let requested_output_format = cli.global_args.output_format;
-    let output = cli.invoke(cancellation_token.clone())?;
-    cancellation_token.bail_if_cancelled()?;
-    output.emit(requested_output_format)?;
-    cancellation_token.bail_if_cancelled()?;
-    Ok(())
+    let command_name = cli.command.name();
+    tracing::debug!(command = command_name, "Dispatching command");
+    let _command_span = tracing::info_span!("command", command = command_name).entered();
+    let started = std::time::Instant::now();
+    let result = (|| -> eyre::Result<()> {
+        let output = cli.invoke(cancellation_token.clone())?;
+        let threshold = output.elapsed_duration_warn_threshold;
+        cancellation_token.bail_if_cancelled()?;
+        let emitted = output.emit(requested_output_format);
+        elapsed_duration::warn_if_exceeded(command_name, started.elapsed(), threshold);
+        emitted?;
+        cancellation_token.bail_if_cancelled()?;
+        Ok(())
+    })();
+    tracing::debug!(
+        command = command_name,
+        success = result.is_ok(),
+        "Command finished"
+    );
+    result
 }

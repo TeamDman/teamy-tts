@@ -16,7 +16,13 @@ pub struct ServeArgs {
     pub idle_seconds: Option<u32>,
 }
 impl ServeArgs {
-    pub async fn invoke(self, cancellation: CancellationToken) -> eyre::Result<CliOutput> {
+    /// Start the resident native synthesis worker until idle timeout or cancellation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `idle_seconds` is out of range, the worker pipe cannot be
+    /// claimed, or this build does not include the Windows CUDA-native worker.
+    pub fn invoke(self, cancellation: &CancellationToken) -> eyre::Result<CliOutput> {
         #[cfg(all(windows, feature = "cuda-native"))]
         {
             let idle = self.idle_seconds.unwrap_or(120);
@@ -29,12 +35,13 @@ impl ServeArgs {
                 idle,
                 cancellation,
             )?;
-            Ok(CliOutput::none())
+            // The resident synthesis worker runs until cancellation.
+            Ok(CliOutput::none(None))
         }
         #[cfg(not(all(windows, feature = "cuda-native")))]
         {
             let _ = (self, cancellation);
-            eyre::bail!("serve requires a Windows cuda-native build")
+            eyre::bail!("serve requires a Windows cuda-native build");
         }
     }
 }

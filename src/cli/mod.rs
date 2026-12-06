@@ -192,18 +192,39 @@ impl Command {
     pub async fn invoke(self, cancellation_token: CancellationToken) -> eyre::Result<CliOutput> {
         cancellation_token.bail_if_cancelled()?;
         match self {
-            Command::Say(args) => args.invoke().await,
-            Command::Write(args) => args.invoke().await,
-            Command::Phonemize(args) => args.invoke().await,
-            Command::Benchmark(args) => args.invoke().await,
+            Command::Say(args) => args.invoke(),
+            Command::Write(args) => args.invoke(),
+            Command::Phonemize(args) => args.invoke(),
+            Command::Benchmark(args) => args.invoke(),
             Command::Interactive(args) => args.invoke(cancellation_token).await,
-            Command::Serve(args) => args.invoke(cancellation_token).await,
+            Command::Serve(args) => args.invoke(&cancellation_token),
             Command::Sapi(args) => args.invoke(),
-            Command::Cache(args) => args.invoke().await,
-            Command::Config(args) => args.invoke().await,
+            Command::Cache(args) => args.invoke(),
+            Command::Config(args) => args.invoke(),
             Command::Doctor(args) => args.invoke().await,
-            Command::Home(args) => args.invoke().await,
+            Command::Home(args) => args.invoke(),
             Command::Model(args) => args.invoke(cancellation_token).await,
+        }
+    }
+}
+
+impl Command {
+    /// Fixed diagnostic label; never includes user arguments.
+    #[must_use]
+    pub const fn name(&self) -> &'static str {
+        match self {
+            Self::Say(_) => "say",
+            Self::Write(_) => "write",
+            Self::Phonemize(_) => "phonemize",
+            Self::Benchmark(_) => "benchmark",
+            Self::Interactive(_) => "interactive",
+            Self::Serve(_) => "serve",
+            Self::Sapi(_) => "sapi",
+            Self::Cache(_) => "cache",
+            Self::Config(_) => "config",
+            Self::Doctor(_) => "doctor",
+            Self::Home(_) => "home",
+            Self::Model(_) => "model",
         }
     }
 }

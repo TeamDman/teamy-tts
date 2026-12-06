@@ -23,6 +23,11 @@ pub enum SapiCommand {
     Stop(super::stop::StopArgs),
 }
 impl SapiArgs {
+    /// Dispatch the selected SAPI management subcommand.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the SAPI operation fails or is unsupported in this build.
     pub fn invoke(self) -> eyre::Result<CliOutput> {
         match self.command {
             SapiCommand::Install(args) => args.invoke(),

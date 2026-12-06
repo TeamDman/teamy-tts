@@ -100,7 +100,9 @@ impl GladosFrontend {
     /// retained character is outside the upstream symbol table.
     pub fn tokenize(&self, text: &str) -> eyre::Result<Vec<i32>> {
         self.tokenize_with(text, |word| {
-            bail!("word {:?} is not in the prepared dictionary", word)
+            Err(eyre::eyre!(
+                "word {word:?} is not in the prepared dictionary"
+            ))
         })
     }
 
@@ -142,7 +144,7 @@ impl GladosFrontend {
 
     /// Tokenize IPA-like phonemes directly using the `GLaDOS` symbol table.
     ///
-    /// PhoneticXeus modifiers absent from that table are approximated or
+    /// `PhoneticXeus` modifiers absent from that table are approximated or
     /// discarded. This keeps live phone output usable without changing the
     /// model's trained token IDs. Whitespace becomes the upstream space symbol;
     /// punctuation is not appended and no neural phonemizer runs.
@@ -160,11 +162,19 @@ impl GladosFrontend {
             match symbol {
                 // PhoneticXeus's velarized l has a direct GLaDOS equivalent.
                 '̴' if tokens.last() == self.symbol_to_id.get(&'l') => {
-                    *tokens.last_mut().expect("checked above") = self.symbol_to_id[&'ɫ'];
+                    if let (Some(last), Some(&replacement)) =
+                        (tokens.last_mut(), self.symbol_to_id.get(&'ɫ'))
+                    {
+                        *last = replacement;
+                    }
                 }
                 // Its decomposed c-cedilla also has a direct equivalent.
                 '̧' if tokens.last() == self.symbol_to_id.get(&'c') => {
-                    *tokens.last_mut().expect("checked above") = self.symbol_to_id[&'ç'];
+                    if let (Some(last), Some(&replacement)) =
+                        (tokens.last_mut(), self.symbol_to_id.get(&'ç'))
+                    {
+                        *last = replacement;
+                    }
                 }
                 // The remaining PhoneticXeus modifiers have no trained
                 // GLaDOS token. Preserve the base phone and lose the modifier.

@@ -59,9 +59,9 @@ impl ModelArgs {
         match self.command {
             ModelCommand::AcquirePrepared(args) => args.invoke(cancellation_token).await,
             ModelCommand::AcquireUnprepared(args) => args.invoke(cancellation_token).await,
-            ModelCommand::Prepare(args) => args.invoke().await,
-            ModelCommand::List(args) => args.invoke().await,
-            ModelCommand::Show(args) => args.invoke().await,
+            ModelCommand::Prepare(args) => args.invoke(),
+            ModelCommand::List(args) => args.invoke(),
+            ModelCommand::Show(args) => args.invoke(),
         }
     }
 }
@@ -70,17 +70,16 @@ impl ModelListArgs {
     /// # Errors
     ///
     /// This command does not currently perform fallible I/O.
-    #[expect(
-        clippy::unused_async,
-        reason = "command invoke methods share the async CLI dispatch shape"
-    )]
-    pub async fn invoke(self) -> Result<CliOutput> {
+    pub fn invoke(self) -> Result<CliOutput> {
         let models = model_registry::all_models()
             .iter()
             .copied()
             .map(model_registry::report_for)
             .collect::<Result<Vec<_>>>()?;
-        Ok(CliOutput::facet(ModelListReport { models }))
+        Ok(CliOutput::facet(
+            ModelListReport { models },
+            Some(std::time::Duration::from_secs(1)),
+        ))
     }
 }
 
@@ -88,11 +87,7 @@ impl ModelShowArgs {
     /// # Errors
     ///
     /// Returns an error when the model identifier is not in the catalog.
-    #[expect(
-        clippy::unused_async,
-        reason = "command invoke methods share the async CLI dispatch shape"
-    )]
-    pub async fn invoke(self) -> Result<CliOutput> {
+    pub fn invoke(self) -> Result<CliOutput> {
         let Some(model) = model_registry::find_model(&self.model) else {
             let known = model_registry::all_models()
                 .iter()
@@ -101,6 +96,9 @@ impl ModelShowArgs {
                 .join(", ");
             bail!("unknown model '{}'; known models: {known}", self.model);
         };
-        Ok(CliOutput::facet(model_registry::report_for(model)?))
+        Ok(CliOutput::facet(
+            model_registry::report_for(model)?,
+            Some(std::time::Duration::from_secs(1)),
+        ))
     }
 }

@@ -1,16 +1,18 @@
 //! Keep Windows console editing while allowing Ctrl-D to finish a read.
 
 use std::io;
-use windows::Win32::System::Console::{
-    CONSOLE_READCONSOLE_CONTROL, GetStdHandle, ReadConsoleW, STD_INPUT_HANDLE,
-};
+use windows::Win32::System::Console::CONSOLE_READCONSOLE_CONTROL;
+use windows::Win32::System::Console::GetStdHandle;
+use windows::Win32::System::Console::ReadConsoleW;
+use windows::Win32::System::Console::STD_INPUT_HANDLE;
 
 pub(super) fn read_line(line: &mut String) -> io::Result<usize> {
     // SAFETY: this retrieves the process's borrowed stdin handle. The caller
     // checked that stdin is a terminal; ownership stays with the process.
     let input = unsafe { GetStdHandle(STD_INPUT_HANDLE) }.map_err(io::Error::other)?;
     let mut control = CONSOLE_READCONSOLE_CONTROL {
-        nLength: size_of::<CONSOLE_READCONSOLE_CONTROL>() as u32,
+        nLength: u32::try_from(size_of::<CONSOLE_READCONSOLE_CONTROL>())
+            .map_err(io::Error::other)?,
         dwCtrlWakeupMask: 1 << 4,
         ..Default::default()
     };
@@ -18,14 +20,15 @@ pub(super) fn read_line(line: &mut String) -> io::Result<usize> {
     loop {
         let mut buffer = [0u16; 4096];
         let mut count = 0;
+        let buffer_len = u32::try_from(buffer.len()).map_err(io::Error::other)?;
         // SAFETY: input remains valid, buffer holds the requested UTF-16 units,
         // and count/control remain live for the duration of this synchronous call.
         unsafe {
             ReadConsoleW(
                 input,
                 buffer.as_mut_ptr().cast(),
-                buffer.len() as u32,
-                &mut count,
+                buffer_len,
+                &raw mut count,
                 Some(&raw mut control),
             )
         }

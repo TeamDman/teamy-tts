@@ -1,17 +1,16 @@
-use crate::{
-    Lifetime, WAVE_FORMAT_ID, guarded,
-    registration::wide,
-    text::{self, Sentence},
-};
-use std::{ptr, sync::Mutex};
-use windows::{
-    Win32::{
-        Foundation::*,
-        Media::{Audio::WAVEFORMATEX, Speech::*},
-        System::Com::*,
-    },
-    core::*,
-};
+use crate::Lifetime;
+use crate::WAVE_FORMAT_ID;
+use crate::guarded;
+use crate::registration::wide;
+use crate::text::Sentence;
+use crate::text::{self};
+use std::ptr;
+use std::sync::Mutex;
+use windows::Win32::Foundation::*;
+use windows::Win32::Media::Audio::WAVEFORMATEX;
+use windows::Win32::Media::Speech::*;
+use windows::Win32::System::Com::*;
+use windows::core::*;
 
 #[derive(Clone)]
 struct Token {
@@ -254,7 +253,8 @@ fn actions(site: &ISpTTSEngineSite, index: usize, count: usize) -> Result<Action
 }
 
 fn speak(token: &Token, site: &ISpTTSEngineSite, units: &[Unit]) -> Result<()> {
-    use teamy_tts_ipc::{client::Client, protocol::Request};
+    use teamy_tts_ipc::client::Client;
+    use teamy_tts_ipc::protocol::Request;
     let mut index = 0;
     let mut offset = 0u64;
     let mut client: Option<Client> = None;

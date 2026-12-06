@@ -1,15 +1,20 @@
 //! Local-only nonblocking named pipes. Every handle stays on its owning thread.
-use crate::protocol::{self, Frame, MAX_BUFFER};
-use std::{collections::VecDeque, io, ptr};
-use windows::{
-    Win32::{
-        Foundation::*,
-        Security::{Authorization::*, *},
-        Storage::FileSystem::*,
-        System::{Pipes::*, RemoteDesktop::*, Threading::*},
-    },
-    core::{Owned, PCWSTR, PWSTR},
-};
+use crate::protocol::Frame;
+use crate::protocol::MAX_BUFFER;
+use crate::protocol::{self};
+use std::collections::VecDeque;
+use std::io;
+use std::ptr;
+use windows::Win32::Foundation::*;
+use windows::Win32::Security::Authorization::*;
+use windows::Win32::Security::*;
+use windows::Win32::Storage::FileSystem::*;
+use windows::Win32::System::Pipes::*;
+use windows::Win32::System::RemoteDesktop::*;
+use windows::Win32::System::Threading::*;
+use windows::core::Owned;
+use windows::core::PCWSTR;
+use windows::core::PWSTR;
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()

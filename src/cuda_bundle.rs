@@ -1,15 +1,22 @@
 //! Verified runtime-only CUDA model acquisition. Legacy archives use their own path.
-use eyre::{Context, Result, ensure};
+use eyre::Context;
+use eyre::Result;
+use eyre::ensure;
 use facet::Facet;
 use futures_util::StreamExt;
-use sha2::{Digest, Sha256};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    fs::{self, File},
-    io::{Read, Write},
-    path::{Path, PathBuf},
-    time::{Duration, SystemTime, UNIX_EPOCH},
-};
+use sha2::Digest;
+use sha2::Sha256;
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+use std::fs::File;
+use std::fs::{self};
+use std::io::Read;
+use std::io::Write;
+use std::path::Path;
+use std::path::PathBuf;
+use std::time::Duration;
+use std::time::SystemTime;
+use std::time::UNIX_EPOCH;
 use teamy_cancellation::CancellationToken;
 use tokio::io::AsyncWriteExt;
 
@@ -50,11 +57,22 @@ pub struct Acquisition {
     pub configured: bool,
 }
 
+/// Parse the embedded CUDA-native bundle catalog.
+///
+/// # Errors
+///
+/// Returns an error if the embedded catalog JSON cannot be decoded.
 pub fn catalog() -> Result<Catalog> {
     Ok(facet_json::from_str(include_str!(
         "../assets/glados-native-v1.json"
     ))?)
 }
+/// Resolve the download URL for the pinned CUDA-native bundle archive.
+///
+/// # Errors
+///
+/// Returns an error if the environment override is empty or invalid Unicode, or
+/// if the embedded catalog cannot be read.
 pub fn source_url() -> Result<String> {
     match std::env::var(SOURCE_ENV) {
         Ok(value) => {
@@ -68,6 +86,11 @@ pub fn source_url() -> Result<String> {
         Err(error) => Err(error.into()),
     }
 }
+/// Return the installed model directory for the pinned CUDA-native bundle.
+///
+/// # Errors
+///
+/// Returns an error if the model home or catalog cannot be resolved.
 pub fn installed_path() -> Result<PathBuf> {
     Ok(crate::paths::ModelHome::resolve()?
         .0
@@ -75,6 +98,11 @@ pub fn installed_path() -> Result<PathBuf> {
         .join(SCHEMA)
         .join(catalog()?.archive_sha256))
 }
+/// Return the cached archive path for the pinned CUDA-native bundle.
+///
+/// # Errors
+///
+/// Returns an error if the cache home or catalog cannot be resolved.
 pub fn archive_path() -> Result<PathBuf> {
     Ok(crate::paths::CacheHome::resolve()?
         .0
@@ -87,7 +115,7 @@ fn hash_file(path: &Path) -> Result<(u64, String)> {
     let mut file = File::open(path)?;
     let mut hasher = Sha256::new();
     let mut bytes = 0u64;
-    let mut buffer = [0u8; 65536];
+    let mut buffer = vec![0u8; 65_536].into_boxed_slice();
     loop {
         let n = file.read(&mut buffer)?;
         if n == 0 {
@@ -111,6 +139,12 @@ fn verify_file(path: &Path, record: &FileRecord) -> Result<()> {
     );
     Ok(())
 }
+/// Verify all runtime files and the manifest inside an installed CUDA bundle directory.
+///
+/// # Errors
+///
+/// Returns an error if any expected file is missing, has an unexpected size or
+/// SHA-256 digest, or if the manifest does not match the pinned catalog.
 pub fn verify_dir(path: &Path) -> Result<()> {
     let catalog = catalog()?;
     for (name, expected) in &catalog.files {
@@ -154,6 +188,12 @@ impl Drop for Staging {
     }
 }
 
+/// Verify and extract a pinned CUDA bundle archive into `destination`.
+///
+/// # Errors
+///
+/// Returns an error if the archive fails verification, contains unexpected or
+/// malformed entries, or cannot be unpacked into `destination`.
 pub fn install_archive(archive: &Path, destination: &Path) -> Result<()> {
     let catalog = catalog()?;
     verify_file(
@@ -191,13 +231,13 @@ pub fn install_archive(archive: &Path, destination: &Path) -> Result<()> {
         ensure!(
             entry
                 .unix_mode()
-                .is_none_or(|mode| mode & 0o170000 == 0 || mode & 0o170000 == 0o100000),
+                .is_none_or(|mode| mode & 0o170_000 == 0 || mode & 0o170_000 == 0o100_000),
             "CUDA bundle entries must be regular files"
         );
         let output = staging.0.join(&name); // name came from the fixed root-file allowlist.
         let mut file = File::options().write(true).create_new(true).open(&output)?;
         let mut written = 0u64;
-        let mut buffer = [0u8; 65536];
+        let mut buffer = vec![0u8; 65_536].into_boxed_slice();
         loop {
             let n = entry.read(&mut buffer)?;
             if n == 0 {
@@ -222,6 +262,12 @@ pub fn install_archive(archive: &Path, destination: &Path) -> Result<()> {
     }
 }
 
+/// Prepare the verified CUDA-native model directory from a local directory or archive.
+///
+/// # Errors
+///
+/// Returns an error if both sources are supplied, any file fails verification,
+/// or staging/installation fails.
 pub fn prepare(source_dir: Option<&Path>, source_archive: Option<&Path>) -> Result<Acquisition> {
     ensure!(
         source_dir.is_none() || source_archive.is_none(),
@@ -229,11 +275,15 @@ pub fn prepare(source_dir: Option<&Path>, source_archive: Option<&Path>) -> Resu
     );
     let destination = installed_path()?;
     let catalog = catalog()?;
-    let archive = source_archive
-        .map(Path::to_path_buf)
-        .unwrap_or(archive_path()?);
+    let archive = match source_archive {
+        Some(path) => path.to_path_buf(),
+        None => archive_path()?,
+    };
     if let Some(source) = source_dir {
-        let staging = Staging::new(destination.parent().unwrap())?;
+        let parent = destination
+            .parent()
+            .ok_or_else(|| eyre::eyre!("model destination needs a parent"))?;
+        let staging = Staging::new(parent)?;
         for name in ["weights.safetensors", "frontend.tsv"] {
             verify_file(&source.join(name), &catalog.files[name])?;
             fs::copy(source.join(name), staging.0.join(name))?;
@@ -273,6 +323,12 @@ fn finish(archive: &Path, destination: &Path, catalog: Catalog) -> Result<Acquis
     })
 }
 
+/// Download, verify, and install the pinned CUDA-native bundle from `source`.
+///
+/// # Errors
+///
+/// Returns an error if `source` is unsupported, the download fails or is
+/// cancelled, or archive/directory verification fails.
 pub async fn acquire(source: &str, cancellation: CancellationToken) -> Result<Acquisition> {
     ensure!(
         source.eq_ignore_ascii_case("teamy"),
@@ -281,13 +337,18 @@ pub async fn acquire(source: &str, cancellation: CancellationToken) -> Result<Ac
     let catalog = catalog()?;
     let destination = installed_path()?;
     let archive = archive_path()?;
-    if !destination.exists() {
+    if destination.exists() {
+        verify_dir(&destination)?;
+    } else {
         let expected = FileRecord {
             bytes: catalog.archive_bytes,
             sha256: catalog.archive_sha256.clone(),
         };
         if !archive.is_file() || verify_file(&archive, &expected).is_err() {
-            let staging = Staging::new(archive.parent().unwrap())?;
+            let archive_parent = archive
+                .parent()
+                .ok_or_else(|| eyre::eyre!("model archive path needs a parent"))?;
+            let staging = Staging::new(archive_parent)?;
             let partial = staging.0.join("model.zip");
             let url = source_url()?;
             let client = reqwest::Client::builder()
@@ -346,8 +407,6 @@ pub async fn acquire(source: &str, cancellation: CancellationToken) -> Result<Ac
         }
         cancellation.bail_if_cancelled()?;
         install_archive(&archive, &destination)?;
-    } else {
-        verify_dir(&destination)?;
     }
     // Preserve an explicit model selection; configure a first install automatically.
     finish(&archive, &destination, catalog)

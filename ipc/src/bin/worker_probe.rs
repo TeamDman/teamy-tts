@@ -1,18 +1,22 @@
 //! Exercises real local pipe framing/lifecycle with the native worker.
-use std::{
-    io,
-    os::windows::process::CommandExt,
-    path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
-    sync::{Arc, Barrier},
-    thread,
-    time::{Duration, Instant},
-};
-use teamy_tts_ipc::{
-    client::{Client, status, stop},
-    pipe::{Endpoint, Pipe},
-    protocol::*,
-};
+use std::io;
+use std::os::windows::process::CommandExt;
+use std::path::Path;
+use std::path::PathBuf;
+use std::process::Child;
+use std::process::Command;
+use std::process::Stdio;
+use std::sync::Arc;
+use std::sync::Barrier;
+use std::thread;
+use std::time::Duration;
+use std::time::Instant;
+use teamy_tts_ipc::client::Client;
+use teamy_tts_ipc::client::status;
+use teamy_tts_ipc::client::stop;
+use teamy_tts_ipc::pipe::Endpoint;
+use teamy_tts_ipc::pipe::Pipe;
+use teamy_tts_ipc::protocol::*;
 
 struct WorkerCleanup(String);
 impl Drop for WorkerCleanup {

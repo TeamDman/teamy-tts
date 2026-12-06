@@ -10,6 +10,11 @@ pub struct StatusArgs {
     pub per_user: bool,
 }
 impl StatusArgs {
+    /// Inspect Windows SAPI registration, voice enumeration, and resident worker status.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if SAPI registration or host queries fail or if this build lacks SAPI support.
     pub fn invoke(self) -> eyre::Result<CliOutput> {
         #[cfg(all(windows, feature = "cuda-native"))]
         {
@@ -26,25 +31,28 @@ impl StatusArgs {
                 Err(e) if e.raw_os_error() == Some(2) => ("stopped".into(), None),
                 Err(e) => (format!("unavailable: {e}"), None),
             };
-            Ok(CliOutput::facet(SapiStatusReport {
-                registered: installed.is_some(),
-                enumerated: voice.enumerated,
-                is_default: voice.is_default,
-                default_voice: voice.default_voice,
-                dll_path: installed.as_ref().map(|i| i.dll.clone()),
-                worker_path: installed.as_ref().map(|i| i.worker.clone()),
-                dll_exists: installed
-                    .as_ref()
-                    .is_some_and(|i| std::path::Path::new(&i.dll).is_file()),
-                worker_exists: installed
-                    .as_ref()
-                    .is_some_and(|i| std::path::Path::new(&i.worker).is_file()),
-                worker_state,
-                worker_pid,
-                protocol: 1,
-                model_dir: crate::config::effective_native_model_dir()?
-                    .map(|p| p.display().to_string()),
-            }))
+            Ok(CliOutput::facet(
+                SapiStatusReport {
+                    registered: installed.is_some(),
+                    enumerated: voice.enumerated,
+                    is_default: voice.is_default,
+                    default_voice: voice.default_voice,
+                    dll_path: installed.as_ref().map(|i| i.dll.clone()),
+                    worker_path: installed.as_ref().map(|i| i.worker.clone()),
+                    dll_exists: installed
+                        .as_ref()
+                        .is_some_and(|i| std::path::Path::new(&i.dll).is_file()),
+                    worker_exists: installed
+                        .as_ref()
+                        .is_some_and(|i| std::path::Path::new(&i.worker).is_file()),
+                    worker_state,
+                    worker_pid,
+                    protocol: 1,
+                    model_dir: crate::config::effective_native_model_dir()?
+                        .map(|p| p.display().to_string()),
+                },
+                Some(std::time::Duration::from_secs(5)),
+            ))
         }
         #[cfg(not(all(windows, feature = "cuda-native")))]
         {
@@ -53,6 +61,10 @@ impl StatusArgs {
         }
     }
 }
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Each boolean reports an independent SAPI registration status flag for flat CLI/CSV output."
+)]
 #[derive(Facet, Debug)]
 struct SapiStatusReport {
     registered: bool,

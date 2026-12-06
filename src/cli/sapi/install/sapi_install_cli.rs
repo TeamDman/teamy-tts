@@ -35,7 +35,8 @@ impl InstallArgs {
             let dll = if self.per_user {
                 dll
             } else {
-                use sha2::{Digest, Sha256};
+                use sha2::Digest;
+                use sha2::Sha256;
                 let bytes = std::fs::read(&dll)?;
                 let hash = format!("{:x}", Sha256::digest(&bytes));
                 let program_files = std::env::var_os("ProgramW6432")
@@ -67,11 +68,14 @@ impl InstallArgs {
             };
             teamy_tts_sapi::registration::install_scope(&dll, &worker, false, !self.per_user)
                 .map_err(|e| eyre::eyre!("SAPI registration failed: {e}. Machine registration requires an administrator terminal; --per-user is available for explicit clients."))?;
-            Ok(CliOutput::facet(format!(
-                "Registered Teamy TTS ({}) with {}. Default voice unchanged.",
-                if self.per_user { "per-user" } else { "machine" },
-                dll.display()
-            )))
+            Ok(CliOutput::facet(
+                format!(
+                    "Registered Teamy TTS ({}) with {}. Default voice unchanged.",
+                    if self.per_user { "per-user" } else { "machine" },
+                    dll.display()
+                ),
+                Some(std::time::Duration::from_secs(5)),
+            ))
         }
         #[cfg(not(all(windows, feature = "cuda-native")))]
         {
