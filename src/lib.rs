@@ -74,8 +74,10 @@ fn version() -> String {
 ///
 /// Panics if the CLI schema is invalid (should never happen with correct code).
 pub fn main() -> eyre::Result<()> {
-    // Install color_eyre for better error reports
-    color_eyre::install()?;
+    // Install color_eyre for better error reports without noisy unsupported SpanTrace warnings
+    color_eyre::config::HookBuilder::default()
+        .capture_span_trace_by_default(false)
+        .install()?;
     let cancellation_token = CtrlCHandler::default().install()?;
 
     #[cfg(windows)]

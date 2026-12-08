@@ -23,6 +23,7 @@ use std::time::Instant;
 
 const SYNTHESIZE_URL: &str = "https://texttospeech.googleapis.com/v1/text:synthesize";
 const VOICES_URL: &str = "https://texttospeech.googleapis.com/v1/voices";
+const BROKER_DESTINATION: &str = "https://texttospeech.googleapis.com";
 const DEFAULT_LANGUAGE: &str = "en-US";
 
 /// Environment variable for an `OAuth2` bearer access token.
@@ -280,6 +281,7 @@ async fn resolve_auth(
     access_token: Option<&str>,
     api_key: Option<&str>,
     op_ref: Option<&str>,
+    op_account: Option<&str>,
     google_project: Option<&str>,
 ) -> Result<GoogleAuth> {
     let token = match non_empty_cli_opt("--access-token", access_token)? {
@@ -307,7 +309,13 @@ async fn resolve_auth(
         None => config::effective_google_api_key_op_ref()?,
     };
     if let Some(reference) = op_reference {
-        let key = resolve_op_ref(&reference).await?;
+        let key = resolve_op_ref(
+            &reference,
+            op_account,
+            "Synthesize text-to-speech via Google Cloud TTS",
+            BROKER_DESTINATION,
+        )
+        .await?;
         return Ok(GoogleAuth::ApiKey(key));
     }
 
@@ -339,7 +347,15 @@ async fn resolve_voice_clone_key(req: &SynthesisRequest<'_>) -> Result<Option<St
             None => config::effective_google_voice_clone_key_op_ref()?,
         };
     if let Some(reference) = op_reference {
-        return Ok(Some(resolve_op_ref(&reference).await?));
+        return Ok(Some(
+            resolve_op_ref(
+                &reference,
+                req.op_account,
+                "Use Google Cloud Instant Custom Voice cloning key",
+                BROKER_DESTINATION,
+            )
+            .await?,
+        ));
     }
     Ok(None)
 }
@@ -395,6 +411,7 @@ pub async fn synthesize(req: &SynthesisRequest<'_>) -> Result<SynthesisResult> {
         req.access_token,
         req.api_key,
         req.op_ref,
+        req.op_account,
         req.google_project,
     )
     .await?;
@@ -484,6 +501,7 @@ pub async fn list_voices(query: &VoicesQuery<'_>) -> Result<Vec<VoiceEntry>> {
         query.access_token,
         query.api_key,
         query.op_ref,
+        query.op_account,
         query.google_project,
     )
     .await?;

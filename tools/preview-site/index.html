@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>teamy-tts — Voice Audition</title>
+<style>
+  :root {
+    --bg: #1e1e1e;
+    --surface: #252525;
+    --surface-subtle: #181818;
+    --input-bg: #141414;
+    --border: #333333;
+    --border-strong: #4e4e4e;
+    --text: #f3f3f3;
+    --text-secondary: #c8c8c8;
+    --muted: #969696;
+    --accent: #0078d4;
+    --accent-hover: #1686de;
+    --accent-active: #0066b4;
+    --wave: #4cc2ff;
+    --ok: #5ec27e;
+    --danger: #e05252;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+    line-height: 1.45;
+    min-height: 100vh;
+  }
+  .mono {
+    font-family: "Cascadia Code", Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  header {
+    padding: 16px 28px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    background: var(--surface-subtle);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  header h1 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 600;
+  }
+  .header-note {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  main {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 20px 28px 48px;
+  }
+  .composer {
+    padding-bottom: 20px;
+    margin-bottom: 22px;
+    border-bottom: 1px solid var(--border);
+  }
+  .composer-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .section-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+  .presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .preset-btn {
+    background: #2b2b2b;
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 4px 10px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .preset-btn:hover {
+    color: var(--text);
+    border-color: var(--border-strong);
+    background: #333333;
+  }
+  textarea {
+    width: 100%;
+    min-height: 76px;
+    resize: vertical;
+    border-radius: 4px;
+    border: 1px solid var(--border-strong);
+    background: var(--input-bg);
+    color: var(--text);
+    padding: 10px 12px;
+    font-size: 14px;
+    line-height: 1.5;
+    font-family: inherit;
+  }
+  textarea:focus {
+    outline: 2px solid #ebebeb;
+    outline-offset: 1px;
+    border-color: var(--accent);
+  }
+  .composer-actions {
+    margin-top: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+  }
+  .speed-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 18px;
+  }
+  .speed-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-secondary);
+    font-size: 13px;
+  }
+  .speed-val {
+    display: inline-block;
+    width: 48px;
+    text-align: right;
+    color: var(--text);
+  }
+  .speed-reset {
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    color: var(--muted);
+    font-size: 12px;
+    padding: 2px 6px;
+    cursor: pointer;
+  }
+  .speed-reset:hover {
+    color: var(--text);
+    border-color: var(--border);
+  }
+  .btn {
+    background: #2b2b2b;
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+    border-radius: 4px;
+    padding: 7px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .btn:hover:not(:disabled) {
+    background: #363636;
+  }
+  .btn:active:not(:disabled) {
+    background: #242424;
+  }
+  .btn:disabled {
+    background: #242424;
+    border-color: #363636;
+    color: #848484;
+    cursor: not-allowed;
+  }
+  .btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+  }
+  .btn.primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+  }
+  .btn.primary:active:not(:disabled) {
+    background: var(--accent-active);
+    border-color: var(--accent-active);
+  }
+  .btn-synth-all {
+    min-width: 184px;
+  }
+  .btn-synth {
+    min-width: 108px;
+  }
+  .btn-copy-cmd {
+    min-width: 86px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(410px, 1fr));
+    gap: 16px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .card-title {
+    font-size: 15px;
+    font-weight: 600;
+    margin: 0;
+  }
+  .card-origin {
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .card-note {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+  .controls-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .field label {
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .tiny-link {
+    background: none;
+    border: none;
+    color: var(--wave);
+    font-size: 12px;
+    cursor: pointer;
+    padding: 0;
+  }
+  .tiny-link:hover {
+    text-decoration: underline;
+  }
+  select, input[type="text"] {
+    background: var(--input-bg);
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+    border-radius: 4px;
+    padding: 6px 9px;
+    font-size: 13px;
+    width: 100%;
+  }
+  select:focus, input[type="text"]:focus {
+    outline: 2px solid #ebebeb;
+    outline-offset: 1px;
+    border-color: var(--accent);
+  }
+  canvas.wave {
+    width: 100%;
+    height: 54px;
+    border-radius: 4px;
+    background: var(--input-bg);
+    border: 1px solid var(--border);
+    display: block;
+  }
+  audio {
+    width: 100%;
+    height: 36px;
+  }
+  .meta-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    font-size: 12px;
+    color: var(--muted);
+    min-height: 18px;
+  }
+  .meta-val {
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+  .cmd-preview {
+    font-size: 11px;
+    color: var(--text-secondary);
+    background: var(--input-bg);
+    border-top: 1px solid var(--border);
+    padding: 7px 10px;
+    border-radius: 4px;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  .status-line {
+    font-size: 12px;
+    color: var(--muted);
+    min-height: 18px;
+  }
+  .status-line.err {
+    color: var(--danger);
+    white-space: pre-wrap;
+  }
+  .status-line.ok {
+    color: var(--ok);
+  }
+  .card-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>teamy-tts Voice Audition</h1>
+  <div class="header-note">
+    Local server on <span class="mono">127.0.0.1</span> — cloud keys leased via <span class="mono">teamy-broker</span>
+  </div>
+</header>
+
+<main>
+  <section class="composer">
+    <div class="composer-top">
+      <label class="section-label" for="sample-text">Sample text</label>
+      <div class="presets" id="presets"></div>
+    </div>
+    <textarea id="sample-text"></textarea>
+    <div class="composer-actions">
+      <div class="speed-controls">
+        <div class="speed-wrap" title="Passed to the TTS backend during synthesis (Gemini ignores numeric speed)">
+          <label for="speed-slider">Generation speed</label>
+          <input type="range" id="speed-slider" min="0.80" max="1.40" step="0.05" value="1.00" />
+          <span class="mono speed-val" id="speed-val">1.00x</span>
+          <button type="button" class="speed-reset mono" id="speed-reset" title="Reset generation speed to 1.00x">1x</button>
+        </div>
+        <div class="speed-wrap" title="Client-side HTMLAudioElement playback rate applied immediately to every track">
+          <label for="playback-speed-slider">Playback speed</label>
+          <input type="range" id="playback-speed-slider" min="0.50" max="2.00" step="0.05" value="1.00" />
+          <span class="mono speed-val" id="playback-speed-val">1.00x</span>
+          <button type="button" class="speed-reset mono" id="playback-speed-reset" title="Reset playback speed to 1.00x">1x</button>
+        </div>
+        <div class="speed-wrap" title="Client-side HTMLAudioElement volume applied immediately to every track">
+          <label for="playback-volume-slider">Playback volume</label>
+          <input type="range" id="playback-volume-slider" min="0" max="100" step="1" value="100" />
+          <span class="mono speed-val" id="playback-volume-val">100%</span>
+          <button type="button" class="speed-reset mono" id="playback-volume-reset" title="Reset playback volume to 100%">100%</button>
+        </div>
+      </div>
+      <div style="display: flex; gap: 8px;">
+        <button class="btn" id="btn-stop-all">Stop audio</button>
+        <button class="btn primary btn-synth-all" id="btn-synth-all">Synthesize all</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="grid" id="cards-grid"></section>
+</main>
+
+<script>
+  const state = {
+    cards: [],
+    samples: {},
+    audioCtx: null,
+    playbackRate: 1.0,
+    playbackVolume: 1.0,
+  };
+
+  function applyPlaybackSettings(audioEl) {
+    if (!audioEl) return;
+    audioEl.preservesPitch = true;
+    audioEl.defaultPlaybackRate = state.playbackRate;
+    audioEl.playbackRate = state.playbackRate;
+    audioEl.volume = state.playbackVolume;
+    audioEl.muted = state.playbackVolume === 0;
+  }
+
+  function applyPlaybackSettingsToAll() {
+    document.querySelectorAll('audio').forEach(applyPlaybackSettings);
+  }
+
+  function getAudioCtx() {
+    if (!state.audioCtx) {
+      state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    return state.audioCtx;
+  }
+
+  async function drawWaveform(canvas, audioUrl) {
+    const ctx = canvas.getContext('2d');
+    const w = (canvas.width = canvas.clientWidth * (window.devicePixelRatio || 1));
+    const h = (canvas.height = canvas.clientHeight * (window.devicePixelRatio || 1));
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#141414';
+    ctx.fillRect(0, 0, w, h);
+    if (!audioUrl) return;
+    try {
+      const resp = await fetch(audioUrl);
+      const arr = await resp.arrayBuffer();
+      const decoded = await getAudioCtx().decodeAudioData(arr);
+      const data = decoded.getChannelData(0);
+      const step = Math.max(1, Math.floor(data.length / w));
+      const mid = h / 2;
+      ctx.fillStyle = '#4cc2ff';
+      for (let x = 0; x < w; x++) {
+        let min = 1.0, max = -1.0;
+        const start = x * step;
+        for (let j = 0; j < step && start + j < data.length; j++) {
+          const v = data[start + j];
+          if (v < min) min = v;
+          if (v > max) max = v;
+        }
+        const y1 = mid + min * mid * 0.88;
+        const y2 = mid + max * mid * 0.88;
+        ctx.fillRect(x, y1, 1, Math.max(1, y2 - y1));
+      }
+    } catch {
+      ctx.strokeStyle = '#333333';
+      ctx.beginPath();
+      ctx.moveTo(0, h / 2);
+      ctx.lineTo(w, h / 2);
+      ctx.stroke();
+    }
+  }
+
+  function formatBytes(bytes) {
+    if (!bytes) return '0 KB';
+    return `${(bytes / 1024).toFixed(0)} KB`;
+  }
+
+  function renderSampleIntoCard(cardId, sample) {
+    const cardEl = document.querySelector(`[data-card="${cardId}"]`);
+    if (!cardEl) return;
+    const audioEl = cardEl.querySelector('audio');
+    const waveEl = cardEl.querySelector('canvas.wave');
+    const metaEl = cardEl.querySelector('.meta-row');
+    const cmdEl = cardEl.querySelector('.cmd-preview');
+    const dlEl = cardEl.querySelector('.btn-dl');
+    const statusEl = cardEl.querySelector('.status-line');
+
+    if (!sample) {
+      metaEl.innerHTML = '<span>Not synthesized yet</span>';
+      cmdEl.textContent = '';
+      cmdEl.style.display = 'none';
+      dlEl.style.display = 'none';
+      drawWaveform(waveEl, null);
+      return;
+    }
+    audioEl.src = sample.audioUrl;
+    applyPlaybackSettings(audioEl);
+    drawWaveform(waveEl, sample.audioUrl);
+    metaEl.innerHTML = [
+      `<span>Time <span class="meta-val mono">${sample.elapsedMs} ms</span></span>`,
+      `<span>Length <span class="meta-val mono">${sample.durationSec.toFixed(2)}s</span></span>`,
+      `<span>Rate <span class="meta-val mono">${sample.sampleRateHz} Hz</span></span>`,
+      `<span>Size <span class="meta-val mono">${formatBytes(sample.sizeBytes)}</span></span>`,
+    ].join('');
+    cmdEl.textContent = sample.command || '';
+    cmdEl.style.display = sample.command ? 'block' : 'none';
+    dlEl.href = sample.audioUrl;
+    dlEl.download = `${cardId}.wav`;
+    dlEl.style.display = 'inline-flex';
+    statusEl.className = 'status-line ok';
+    statusEl.textContent = `Ready — ${sample.voice || 'default'} (${sample.model || sample.backend})`;
+  }
+
+  async function loadVoicesForCard(card, selfOnly = false) {
+    const cardEl = document.querySelector(`[data-card="${card.id}"]`);
+    const statusEl = cardEl.querySelector('.status-line');
+    const selectEl = cardEl.querySelector('.voice-select');
+    statusEl.className = 'status-line';
+    statusEl.textContent = `Loading ${card.backend} voices...`;
+    try {
+      const url = `/api/voices?backend=${encodeURIComponent(card.backend)}&selfOnly=${selfOnly}`;
+      const resp = await fetch(url);
+      const data = await resp.json();
+      if (!resp.ok || data.ok === false) {
+        throw new Error(data.error || `HTTP ${resp.status}`);
+      }
+      const voices = data.voices || [];
+      const currentVal = selectEl.value;
+      selectEl.innerHTML = '';
+      if (card.backend === 'fish') {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = 'Default Fish voice (no reference_id)';
+        selectEl.appendChild(opt);
+      }
+      for (const v of voices) {
+        const opt = document.createElement('option');
+        opt.value = v.id;
+        opt.textContent = `${v.name} [${v.source}]`;
+        selectEl.appendChild(opt);
+      }
+      if (currentVal && [...selectEl.options].some(o => o.value === currentVal)) {
+        selectEl.value = currentVal;
+      } else if (voices.length > 0 && card.backend !== 'fish') {
+        const def = voices.find(v => v.is_default || v['is-default']) || voices[0];
+        selectEl.value = def.id;
+      }
+      statusEl.className = 'status-line ok';
+      statusEl.textContent = `Loaded ${voices.length} voice(s) from ${card.backend}.`;
+    } catch (err) {
+      statusEl.className = 'status-line err';
+      statusEl.textContent = `Voice load failed: ${err.message}`;
+    }
+  }
+
+  async function synthesizeCard(card) {
+    const cardEl = document.querySelector(`[data-card="${card.id}"]`);
+    const btn = cardEl.querySelector('.btn-synth');
+    const statusEl = cardEl.querySelector('.status-line');
+    const modelEl = cardEl.querySelector('.model-select');
+    const voiceEl = cardEl.querySelector('.voice-select');
+    const customVoiceEl = cardEl.querySelector('.voice-custom');
+    const text = document.getElementById('sample-text').value.trim();
+    const speed = Number.parseFloat(document.getElementById('speed-slider').value);
+
+    const model = modelEl ? modelEl.value : card.model;
+    const voice = (customVoiceEl && customVoiceEl.value.trim()) || (voiceEl ? voiceEl.value : card.voice);
+
+    btn.disabled = true;
+    statusEl.className = 'status-line';
+    statusEl.textContent = `Synthesizing via ${card.backend}...`;
+    try {
+      const resp = await fetch('/api/synthesize', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          cardId: card.id,
+          backend: card.backend,
+          model,
+          voice,
+          speed,
+          text,
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.error || `HTTP ${resp.status}`);
+      }
+      state.samples[card.id] = data.sample;
+      renderSampleIntoCard(card.id, data.sample);
+    } catch (err) {
+      statusEl.className = 'status-line err';
+      statusEl.textContent = err.message;
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function formatOrigin(badge) {
+    if (badge === 'LOCAL GPU') return 'Local GPU';
+    if (badge === 'LOCAL OS') return 'Local Windows';
+    return 'Cloud (broker)';
+  }
+
+  function buildCard(card) {
+    const el = document.createElement('article');
+    el.className = 'card';
+    el.dataset.card = card.id;
+    const modelOptions = (card.models || [])
+      .map(m => `<option value="${m}" ${m === card.model ? 'selected' : ''}>${m}</option>`)
+      .join('');
+    const voiceOptions = (card.defaultVoices || [])
+      .map(v => `<option value="${v.id}" ${v.id === card.voice ? 'selected' : ''}>${v.name}</option>`)
+      .join('');
+
+    el.innerHTML = `
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">${card.title}</h2>
+          <div class="card-note">${card.notes}</div>
+        </div>
+        <span class="card-origin">${formatOrigin(card.badge)}</span>
+      </div>
+      <div class="controls-row">
+        <div class="field">
+          <label>Model</label>
+          ${
+            card.models && card.models.length
+              ? `<select class="model-select mono">${modelOptions}</select>`
+              : `<input type="text" class="mono" value="native" disabled />`
+          }
+        </div>
+        <div class="field">
+          <label>
+            <span>Voice</span>
+            ${
+              ['windows', 'fish', 'gemini', 'elevenlabs'].includes(card.backend)
+                ? `<span>
+                    <button type="button" class="tiny-link btn-load-voices">Refresh</button>
+                    ${card.backend === 'fish' || card.backend === 'elevenlabs' ? ' / <button type="button" class="tiny-link btn-load-own">My clones</button>' : ''}
+                  </span>`
+                : ''
+            }
+          </label>
+          <select class="voice-select">${voiceOptions}</select>
+        </div>
+      </div>
+      ${
+        card.backend === 'fish' || card.backend === 'elevenlabs'
+          ? `<div class="field"><label>Custom voice or reference ID (optional)</label><input type="text" class="voice-custom mono" placeholder="Paste voice_id or reference_id..." /></div>`
+          : ''
+      }
+      <canvas class="wave"></canvas>
+      <audio controls preload="metadata"></audio>
+      <div class="meta-row"></div>
+      <div class="cmd-preview mono" style="display:none;"></div>
+      <div class="status-line"></div>
+      <div class="card-footer">
+        <button class="btn primary btn-synth">Synthesize</button>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-copy-cmd">Copy CLI</button>
+          <a class="btn btn-dl" style="display:none;">Download WAV</a>
+        </div>
+      </div>
+    `;
+
+    const audioEl = el.querySelector('audio');
+    applyPlaybackSettings(audioEl);
+    audioEl.addEventListener('loadedmetadata', () => applyPlaybackSettings(audioEl));
+    audioEl.addEventListener('play', () => applyPlaybackSettings(audioEl));
+
+    el.querySelector('.btn-synth').addEventListener('click', () => synthesizeCard(card));
+    const loadBtn = el.querySelector('.btn-load-voices');
+    if (loadBtn) loadBtn.addEventListener('click', () => loadVoicesForCard(card, false));
+    const ownBtn = el.querySelector('.btn-load-own');
+    if (ownBtn) ownBtn.addEventListener('click', () => loadVoicesForCard(card, true));
+    el.querySelector('.btn-copy-cmd').addEventListener('click', async () => {
+      const cmd = el.querySelector('.cmd-preview').textContent;
+      if (cmd) {
+        await navigator.clipboard.writeText(cmd);
+        const btn = el.querySelector('.btn-copy-cmd');
+        btn.textContent = 'Copied';
+        setTimeout(() => (btn.textContent = 'Copy CLI'), 1400);
+      }
+    });
+    return el;
+  }
+
+  async function init() {
+    const resp = await fetch('/api/bootstrap');
+    const data = await resp.json();
+    state.cards = data.cards;
+    state.samples = data.samples || {};
+
+    const textEl = document.getElementById('sample-text');
+    textEl.value = data.defaultText;
+
+    const presetsEl = document.getElementById('presets');
+    for (const p of data.presets) {
+      const b = document.createElement('button');
+      b.className = 'preset-btn';
+      b.textContent = p.label;
+      b.addEventListener('click', () => (textEl.value = p.text));
+      presetsEl.appendChild(b);
+    }
+
+    const slider = document.getElementById('speed-slider');
+    const speedVal = document.getElementById('speed-val');
+    const updateGenSpeed = () => {
+      speedVal.textContent = `${Number(slider.value).toFixed(2)}x`;
+    };
+    slider.addEventListener('input', updateGenSpeed);
+    document.getElementById('speed-reset').addEventListener('click', () => {
+      slider.value = '1.00';
+      updateGenSpeed();
+    });
+
+    const playSlider = document.getElementById('playback-speed-slider');
+    const playSpeedVal = document.getElementById('playback-speed-val');
+    const updatePlaybackSpeed = () => {
+      const rate = Number.parseFloat(playSlider.value);
+      state.playbackRate = Number.isFinite(rate) ? rate : 1.0;
+      playSpeedVal.textContent = `${state.playbackRate.toFixed(2)}x`;
+      applyPlaybackSettingsToAll();
+    };
+    playSlider.addEventListener('input', updatePlaybackSpeed);
+    document.getElementById('playback-speed-reset').addEventListener('click', () => {
+      playSlider.value = '1.00';
+      updatePlaybackSpeed();
+    });
+
+    const volSlider = document.getElementById('playback-volume-slider');
+    const volVal = document.getElementById('playback-volume-val');
+    const updatePlaybackVolume = () => {
+      const pct = Number.parseInt(volSlider.value, 10);
+      const clamped = Number.isFinite(pct) ? Math.min(100, Math.max(0, pct)) : 100;
+      state.playbackVolume = clamped / 100;
+      volVal.textContent = `${clamped}%`;
+      applyPlaybackSettingsToAll();
+    };
+    volSlider.addEventListener('input', updatePlaybackVolume);
+    document.getElementById('playback-volume-reset').addEventListener('click', () => {
+      volSlider.value = '100';
+      updatePlaybackVolume();
+    });
+
+    const grid = document.getElementById('cards-grid');
+    for (const card of state.cards) {
+      grid.appendChild(buildCard(card));
+      if (state.samples[card.id]) {
+        renderSampleIntoCard(card.id, state.samples[card.id]);
+      } else {
+        renderSampleIntoCard(card.id, null);
+      }
+    }
+
+    document.getElementById('btn-stop-all').addEventListener('click', () => {
+      document.querySelectorAll('audio').forEach(a => {
+        a.pause();
+        a.currentTime = 0;
+      });
+    });
+
+    document.getElementById('btn-synth-all').addEventListener('click', async () => {
+      const btn = document.getElementById('btn-synth-all');
+      btn.disabled = true;
+      btn.textContent = 'Synthesizing...';
+      try {
+        // Run sequentially so any teamy-broker approval prompts appear cleanly one at a time
+        for (const card of state.cards) {
+          await synthesizeCard(card);
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Synthesize all';
+      }
+    });
+  }
+
+  init();
+</script>
+</body>
+</html>

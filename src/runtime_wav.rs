@@ -73,6 +73,46 @@ pub(crate) fn encode_pcm16_wav(sample_rate_hz: u32, samples: &[f32]) -> Result<V
     Ok(bytes)
 }
 
+/// Wrap raw 16-bit signed little-endian mono PCM bytes in a standard 44-byte RIFF/WAVE header.
+///
+/// # Errors
+///
+/// Returns an error if `sample_rate_hz` is zero, `pcm_le_bytes` is empty or odd-lengthed,
+/// or the payload exceeds the RIFF 32-bit chunk limit.
+pub(crate) fn wrap_pcm16_mono_wav(sample_rate_hz: u32, pcm_le_bytes: &[u8]) -> Result<Vec<u8>> {
+    ensure!(sample_rate_hz > 0, "WAV sample rate must be positive");
+    ensure!(!pcm_le_bytes.is_empty(), "PCM audio payload is empty");
+    ensure!(
+        pcm_le_bytes.len().is_multiple_of(2),
+        "PCM16 audio payload has odd byte length ({})",
+        pcm_le_bytes.len()
+    );
+    let data_bytes = u32::try_from(pcm_le_bytes.len())
+        .map_err(|error| eyre::eyre!("WAV is too large: {error}"))?;
+    let riff_size = 36u32
+        .checked_add(data_bytes)
+        .ok_or_else(|| eyre::eyre!("WAV RIFF size overflows u32"))?;
+    let byte_rate = sample_rate_hz
+        .checked_mul(2)
+        .ok_or_else(|| eyre::eyre!("WAV byte rate overflows u32"))?;
+
+    let mut bytes = Vec::with_capacity(44 + pcm_le_bytes.len());
+    bytes.extend_from_slice(b"RIFF");
+    bytes.extend_from_slice(&riff_size.to_le_bytes());
+    bytes.extend_from_slice(b"WAVEfmt ");
+    bytes.extend_from_slice(&16u32.to_le_bytes());
+    bytes.extend_from_slice(&1u16.to_le_bytes());
+    bytes.extend_from_slice(&1u16.to_le_bytes());
+    bytes.extend_from_slice(&sample_rate_hz.to_le_bytes());
+    bytes.extend_from_slice(&byte_rate.to_le_bytes());
+    bytes.extend_from_slice(&2u16.to_le_bytes());
+    bytes.extend_from_slice(&16u16.to_le_bytes());
+    bytes.extend_from_slice(b"data");
+    bytes.extend_from_slice(&data_bytes.to_le_bytes());
+    bytes.extend_from_slice(pcm_le_bytes);
+    Ok(bytes)
+}
+
 pub(crate) fn f32_sample_to_pcm16(sample: f32) -> i16 {
     let sample = if sample.is_finite() {
         sample.clamp(-1.0, 1.0)
@@ -298,5 +338,23 @@ mod tests {
     fn rejects_non_wav_payloads() {
         assert!(inspect_wav(b"not a wav").is_err());
         assert!(inspect_wav(&[0u8; 64]).is_err());
+    }
+
+    #[test]
+    fn wraps_raw_pcm16_mono_bytes_in_valid_wav() {
+        let pcm = [0x00u8, 0x40, 0x00, 0xC0, 0xFF, 0x7F, 0x00, 0x80];
+        let wav = wrap_pcm16_mono_wav(24_000, &pcm).unwrap();
+        let info = inspect_wav(&wav).unwrap();
+        assert_eq!(info.audio_format, 1);
+        assert_eq!(info.channels, 1);
+        assert_eq!(info.sample_rate_hz, 24_000);
+        assert_eq!(info.bits_per_sample, 16);
+        assert_eq!(info.data_len, 8);
+        assert_eq!(
+            &wav[info.data_offset..info.data_offset + info.data_len],
+            &pcm
+        );
+        assert!(wrap_pcm16_mono_wav(24_000, &[]).is_err());
+        assert!(wrap_pcm16_mono_wav(24_000, &[1, 2, 3]).is_err());
     }
 }

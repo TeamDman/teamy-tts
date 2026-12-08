@@ -19,6 +19,7 @@ use std::time::Instant;
 
 const SYNTHESIZE_URL: &str = "https://api.fish.audio/v1/tts";
 const MODELS_URL: &str = "https://api.fish.audio/model";
+const BROKER_DESTINATION: &str = "https://api.fish.audio";
 /// Default Fish Audio TTS model header value.
 pub const DEFAULT_MODEL: &str = "s3-pro";
 /// Default Fish Audio WAV output sample rate in Hertz.
@@ -150,7 +151,11 @@ pub fn parse_models_response(body: &str) -> Result<Vec<VoiceEntry>> {
         .collect())
 }
 
-async fn resolve_auth(api_key: Option<&str>, op_ref: Option<&str>) -> Result<FishAuth> {
+async fn resolve_auth(
+    api_key: Option<&str>,
+    op_ref: Option<&str>,
+    op_account: Option<&str>,
+) -> Result<FishAuth> {
     let explicit_key = match non_empty_cli_opt("--api-key", api_key)? {
         Some(value) => Some(value),
         None => first_non_empty_env(&[API_KEY_ENV_VAR, LEGACY_API_KEY_ENV_VAR])?,
@@ -164,7 +169,13 @@ async fn resolve_auth(api_key: Option<&str>, op_ref: Option<&str>) -> Result<Fis
         None => config::effective_fish_api_key_op_ref()?,
     };
     if let Some(reference) = op_reference {
-        let key = resolve_op_ref(&reference).await?;
+        let key = resolve_op_ref(
+            &reference,
+            op_account,
+            "Synthesize text-to-speech via Fish Audio",
+            BROKER_DESTINATION,
+        )
+        .await?;
         return Ok(FishAuth(key));
     }
 
@@ -186,7 +197,7 @@ pub async fn synthesize(req: &SynthesisRequest<'_>) -> Result<SynthesisResult> {
     );
     ensure!(!req.text.trim().is_empty(), "text cannot be empty");
 
-    let auth = resolve_auth(req.api_key, req.op_ref).await?;
+    let auth = resolve_auth(req.api_key, req.op_ref, req.op_account).await?;
     let configured_model = config::effective_fish_model()?;
     let model = resolve_model_name(req.model, configured_model.as_deref());
     let reference_id = match non_empty_cli_opt("--voice", req.voice)? {
@@ -255,7 +266,7 @@ pub async fn synthesize(req: &SynthesisRequest<'_>) -> Result<SynthesisResult> {
 /// Returns an error if credentials are not configured, the HTTP request fails,
 /// or the JSON response cannot be parsed.
 pub async fn list_voices(query: &VoicesQuery<'_>) -> Result<Vec<VoiceEntry>> {
-    let auth = resolve_auth(query.api_key, query.op_ref).await?;
+    let auth = resolve_auth(query.api_key, query.op_ref, query.op_account).await?;
     let client = build_http_client(60)?;
     let mut params: Vec<(&str, String)> = Vec::new();
     if let Some(search) = non_empty_cli_opt("--search", query.search)? {

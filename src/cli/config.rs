@@ -114,6 +114,41 @@ pub struct ConfigSetArgs {
     #[facet(args::named)]
     #[arbitrary(default)]
     pub fish_api_key_op_ref: Option<String>,
+
+    /// Default Google AI Studio Gemini TTS voice name (e.g. `Iapetus`, `Charon`, `Kore`).
+    #[facet(args::named)]
+    #[arbitrary(default)]
+    pub gemini_voice: Option<String>,
+
+    /// Default Google AI Studio Gemini TTS model ID (e.g. `gemini-2.5-flash-preview-tts`).
+    #[facet(args::named)]
+    #[arbitrary(default)]
+    pub gemini_model: Option<String>,
+
+    /// 1Password `op://...` reference for the Google AI Studio Gemini API key.
+    #[facet(args::named)]
+    #[arbitrary(default)]
+    pub gemini_api_key_op_ref: Option<String>,
+
+    /// Default `ElevenLabs` voice ID or name.
+    #[facet(args::named)]
+    #[arbitrary(default)]
+    pub elevenlabs_voice: Option<String>,
+
+    /// Default `ElevenLabs` model ID (e.g. `eleven_flash_v2_5`, `eleven_multilingual_v2`).
+    #[facet(args::named)]
+    #[arbitrary(default)]
+    pub elevenlabs_model: Option<String>,
+
+    /// 1Password `op://...` reference for the `ElevenLabs` API key.
+    #[facet(args::named)]
+    #[arbitrary(default)]
+    pub elevenlabs_api_key_op_ref: Option<String>,
+
+    /// 1Password account shorthand, UUID, or URL passed to `teamy-broker`.
+    #[facet(args::named)]
+    #[arbitrary(default)]
+    pub op_account: Option<String>,
 }
 
 /// Clear remembered configuration settings.
@@ -193,6 +228,41 @@ pub struct ConfigClearArgs {
     #[facet(args::named, default)]
     #[arbitrary(default)]
     pub fish_api_key_op_ref: bool,
+
+    /// Clear the remembered Gemini TTS voice.
+    #[facet(args::named, default)]
+    #[arbitrary(default)]
+    pub gemini_voice: bool,
+
+    /// Clear the remembered Gemini TTS model.
+    #[facet(args::named, default)]
+    #[arbitrary(default)]
+    pub gemini_model: bool,
+
+    /// Clear the remembered Gemini API key 1Password reference.
+    #[facet(args::named, default)]
+    #[arbitrary(default)]
+    pub gemini_api_key_op_ref: bool,
+
+    /// Clear the remembered `ElevenLabs` voice.
+    #[facet(args::named, default)]
+    #[arbitrary(default)]
+    pub elevenlabs_voice: bool,
+
+    /// Clear the remembered `ElevenLabs` model.
+    #[facet(args::named, default)]
+    #[arbitrary(default)]
+    pub elevenlabs_model: bool,
+
+    /// Clear the remembered `ElevenLabs` API key 1Password reference.
+    #[facet(args::named, default)]
+    #[arbitrary(default)]
+    pub elevenlabs_api_key_op_ref: bool,
+
+    /// Clear the remembered 1Password account for `teamy-broker`.
+    #[facet(args::named, default)]
+    #[arbitrary(default)]
+    pub op_account: bool,
 }
 
 #[derive(Facet, Debug)]
@@ -244,6 +314,13 @@ impl ConfigSetArgs {
             || self.fish_voice.is_some()
             || self.fish_model.is_some()
             || self.fish_api_key_op_ref.is_some()
+            || self.gemini_voice.is_some()
+            || self.gemini_model.is_some()
+            || self.gemini_api_key_op_ref.is_some()
+            || self.elevenlabs_voice.is_some()
+            || self.elevenlabs_model.is_some()
+            || self.elevenlabs_api_key_op_ref.is_some()
+            || self.op_account.is_some()
     }
 
     /// # Errors
@@ -302,6 +379,28 @@ impl ConfigSetArgs {
         if let Some(value) = self.fish_api_key_op_ref {
             stored.fish_api_key_op_ref = Some(valid_op_ref("--fish-api-key-op-ref", &value)?);
         }
+        if let Some(value) = self.gemini_voice {
+            stored.gemini_voice = Some(non_empty_value("--gemini-voice", &value)?);
+        }
+        if let Some(value) = self.gemini_model {
+            stored.gemini_model = Some(non_empty_value("--gemini-model", &value)?);
+        }
+        if let Some(value) = self.gemini_api_key_op_ref {
+            stored.gemini_api_key_op_ref = Some(valid_op_ref("--gemini-api-key-op-ref", &value)?);
+        }
+        if let Some(value) = self.elevenlabs_voice {
+            stored.elevenlabs_voice = Some(non_empty_value("--elevenlabs-voice", &value)?);
+        }
+        if let Some(value) = self.elevenlabs_model {
+            stored.elevenlabs_model = Some(non_empty_value("--elevenlabs-model", &value)?);
+        }
+        if let Some(value) = self.elevenlabs_api_key_op_ref {
+            stored.elevenlabs_api_key_op_ref =
+                Some(valid_op_ref("--elevenlabs-api-key-op-ref", &value)?);
+        }
+        if let Some(value) = self.op_account {
+            stored.op_account = Some(non_empty_value("--op-account", &value)?);
+        }
         save(&stored)?;
         Ok(CliOutput::facet(
             report()?,
@@ -326,6 +425,13 @@ impl ConfigClearArgs {
             || self.fish_voice
             || self.fish_model
             || self.fish_api_key_op_ref
+            || self.gemini_voice
+            || self.gemini_model
+            || self.gemini_api_key_op_ref
+            || self.elevenlabs_voice
+            || self.elevenlabs_model
+            || self.elevenlabs_api_key_op_ref
+            || self.op_account
     }
 
     /// # Errors
@@ -381,6 +487,27 @@ impl ConfigClearArgs {
         }
         if self.fish_api_key_op_ref {
             stored.fish_api_key_op_ref = None;
+        }
+        if self.gemini_voice {
+            stored.gemini_voice = None;
+        }
+        if self.gemini_model {
+            stored.gemini_model = None;
+        }
+        if self.gemini_api_key_op_ref {
+            stored.gemini_api_key_op_ref = None;
+        }
+        if self.elevenlabs_voice {
+            stored.elevenlabs_voice = None;
+        }
+        if self.elevenlabs_model {
+            stored.elevenlabs_model = None;
+        }
+        if self.elevenlabs_api_key_op_ref {
+            stored.elevenlabs_api_key_op_ref = None;
+        }
+        if self.op_account {
+            stored.op_account = None;
         }
         save(&stored)?;
         Ok(CliOutput::facet(

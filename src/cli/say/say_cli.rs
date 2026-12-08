@@ -43,10 +43,15 @@ pub struct ProviderSynthesisArgs {
     #[arbitrary(default)]
     pub access_token: Option<String>,
 
-    /// 1Password `op://...` secret reference for the provider API key.
+    /// 1Password `op://...` secret reference for the provider API key (acquired via `teamy-broker` on Windows).
     #[facet(args::named)]
     #[arbitrary(default)]
     pub op_ref: Option<String>,
+
+    /// 1Password account shorthand, UUID, or URL passed to `teamy-broker`.
+    #[facet(args::named)]
+    #[arbitrary(default)]
+    pub op_account: Option<String>,
 
     /// Google Cloud quota/billing project ID (`x-goog-user-project`) when using `--access-token`.
     #[facet(args::named)]
@@ -208,6 +213,7 @@ impl SayArgs {
             api_key: self.provider.api_key.as_deref(),
             access_token: self.provider.access_token.as_deref(),
             op_ref: self.provider.op_ref.as_deref(),
+            op_account: self.provider.op_account.as_deref(),
             google_project: self.provider.google_project.as_deref(),
             voice_clone_key: self.provider.voice_clone_key.as_deref(),
             voice_clone_key_file: self.provider.voice_clone_key_file.as_deref(),
@@ -267,6 +273,7 @@ impl WriteArgs {
             api_key: self.provider.api_key.as_deref(),
             access_token: self.provider.access_token.as_deref(),
             op_ref: self.provider.op_ref.as_deref(),
+            op_account: self.provider.op_account.as_deref(),
             google_project: self.provider.google_project.as_deref(),
             voice_clone_key: self.provider.voice_clone_key.as_deref(),
             voice_clone_key_file: self.provider.voice_clone_key_file.as_deref(),

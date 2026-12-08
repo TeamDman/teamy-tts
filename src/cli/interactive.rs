@@ -153,6 +153,7 @@ impl InteractiveArgs {
                     api_key: None,
                     access_token: None,
                     op_ref: None,
+                    op_account: None,
                     google_project: None,
                     voice_clone_key: None,
                     voice_clone_key_file: None,

@@ -45,6 +45,20 @@ pub const FISH_VOICE_ENV_VAR: &str = "TEAMY_TTS_FISH_VOICE";
 pub const FISH_MODEL_ENV_VAR: &str = "TEAMY_TTS_FISH_MODEL";
 /// Override the 1Password reference for the Fish Audio API key.
 pub const FISH_API_KEY_OP_REF_ENV_VAR: &str = "TEAMY_TTS_FISH_API_KEY_OP_REF";
+/// Override the default Google AI Studio Gemini TTS voice name.
+pub const GEMINI_VOICE_ENV_VAR: &str = "TEAMY_TTS_GEMINI_VOICE";
+/// Override the default Google AI Studio Gemini TTS model ID.
+pub const GEMINI_MODEL_ENV_VAR: &str = "TEAMY_TTS_GEMINI_MODEL";
+/// Override the 1Password reference for the Google AI Studio Gemini API key.
+pub const GEMINI_API_KEY_OP_REF_ENV_VAR: &str = "TEAMY_TTS_GEMINI_API_KEY_OP_REF";
+/// Override the default `ElevenLabs` voice ID or name.
+pub const ELEVENLABS_VOICE_ENV_VAR: &str = "TEAMY_TTS_ELEVENLABS_VOICE";
+/// Override the default `ElevenLabs` model ID.
+pub const ELEVENLABS_MODEL_ENV_VAR: &str = "TEAMY_TTS_ELEVENLABS_MODEL";
+/// Override the 1Password reference for the `ElevenLabs` API key.
+pub const ELEVENLABS_API_KEY_OP_REF_ENV_VAR: &str = "TEAMY_TTS_ELEVENLABS_API_KEY_OP_REF";
+/// Override the 1Password account shorthand/UUID passed to `teamy-broker`.
+pub const OP_ACCOUNT_ENV_VAR: &str = "TEAMY_TTS_OP_ACCOUNT";
 
 /// Non-secret values written to the durable configuration file.
 #[derive(Clone, Debug, Default, Facet, PartialEq, Eq)]
@@ -91,6 +105,27 @@ pub struct StoredConfig {
     /// 1Password `op://` reference for the Fish Audio API key.
     #[facet(default)]
     pub fish_api_key_op_ref: Option<String>,
+    /// Default Google AI Studio Gemini TTS voice name.
+    #[facet(default)]
+    pub gemini_voice: Option<String>,
+    /// Default Google AI Studio Gemini TTS model ID.
+    #[facet(default)]
+    pub gemini_model: Option<String>,
+    /// 1Password `op://` reference for the Google AI Studio Gemini API key.
+    #[facet(default)]
+    pub gemini_api_key_op_ref: Option<String>,
+    /// Default `ElevenLabs` voice ID or name.
+    #[facet(default)]
+    pub elevenlabs_voice: Option<String>,
+    /// Default `ElevenLabs` model ID.
+    #[facet(default)]
+    pub elevenlabs_model: Option<String>,
+    /// 1Password `op://` reference for the `ElevenLabs` API key.
+    #[facet(default)]
+    pub elevenlabs_api_key_op_ref: Option<String>,
+    /// 1Password account shorthand, UUID, or URL passed to `teamy-broker`.
+    #[facet(default)]
+    pub op_account: Option<String>,
 }
 
 /// Effective settings after applying environment overrides.
@@ -124,6 +159,20 @@ pub struct EffectiveConfig {
     pub fish_model: Option<String>,
     /// Effective 1Password reference for the Fish Audio API key.
     pub fish_api_key_op_ref: Option<String>,
+    /// Effective default Google AI Studio Gemini TTS voice name.
+    pub gemini_voice: Option<String>,
+    /// Effective default Google AI Studio Gemini TTS model ID.
+    pub gemini_model: Option<String>,
+    /// Effective 1Password reference for the Google AI Studio Gemini API key.
+    pub gemini_api_key_op_ref: Option<String>,
+    /// Effective default `ElevenLabs` voice ID or name.
+    pub elevenlabs_voice: Option<String>,
+    /// Effective default `ElevenLabs` model ID.
+    pub elevenlabs_model: Option<String>,
+    /// Effective 1Password reference for the `ElevenLabs` API key.
+    pub elevenlabs_api_key_op_ref: Option<String>,
+    /// Effective 1Password account shorthand/UUID for `teamy-broker`.
+    pub op_account: Option<String>,
 }
 
 /// Return the path to the durable configuration file.
@@ -322,6 +371,72 @@ pub fn effective_fish_api_key_op_ref() -> Result<Option<String>> {
     effective_string_setting(FISH_API_KEY_OP_REF_ENV_VAR, load()?.fish_api_key_op_ref)
 }
 
+/// Resolve the default Google AI Studio Gemini TTS voice with environment precedence.
+///
+/// # Errors
+///
+/// Returns an error when the environment variable is empty/invalid Unicode or configuration fails to load.
+pub fn effective_gemini_voice() -> Result<Option<String>> {
+    effective_string_setting(GEMINI_VOICE_ENV_VAR, load()?.gemini_voice)
+}
+
+/// Resolve the default Google AI Studio Gemini TTS model with environment precedence.
+///
+/// # Errors
+///
+/// Returns an error when the environment variable is empty/invalid Unicode or configuration fails to load.
+pub fn effective_gemini_model() -> Result<Option<String>> {
+    effective_string_setting(GEMINI_MODEL_ENV_VAR, load()?.gemini_model)
+}
+
+/// Resolve the 1Password reference for the Google AI Studio Gemini API key with environment precedence.
+///
+/// # Errors
+///
+/// Returns an error when the environment variable is empty/invalid Unicode or configuration fails to load.
+pub fn effective_gemini_api_key_op_ref() -> Result<Option<String>> {
+    effective_string_setting(GEMINI_API_KEY_OP_REF_ENV_VAR, load()?.gemini_api_key_op_ref)
+}
+
+/// Resolve the default `ElevenLabs` voice ID or name with environment precedence.
+///
+/// # Errors
+///
+/// Returns an error when the environment variable is empty/invalid Unicode or configuration fails to load.
+pub fn effective_elevenlabs_voice() -> Result<Option<String>> {
+    effective_string_setting(ELEVENLABS_VOICE_ENV_VAR, load()?.elevenlabs_voice)
+}
+
+/// Resolve the default `ElevenLabs` model ID with environment precedence.
+///
+/// # Errors
+///
+/// Returns an error when the environment variable is empty/invalid Unicode or configuration fails to load.
+pub fn effective_elevenlabs_model() -> Result<Option<String>> {
+    effective_string_setting(ELEVENLABS_MODEL_ENV_VAR, load()?.elevenlabs_model)
+}
+
+/// Resolve the 1Password reference for the `ElevenLabs` API key with environment precedence.
+///
+/// # Errors
+///
+/// Returns an error when the environment variable is empty/invalid Unicode or configuration fails to load.
+pub fn effective_elevenlabs_api_key_op_ref() -> Result<Option<String>> {
+    effective_string_setting(
+        ELEVENLABS_API_KEY_OP_REF_ENV_VAR,
+        load()?.elevenlabs_api_key_op_ref,
+    )
+}
+
+/// Resolve the 1Password account passed to `teamy-broker` with environment precedence.
+///
+/// # Errors
+///
+/// Returns an error when the environment variable is empty/invalid Unicode or configuration fails to load.
+pub fn effective_op_account() -> Result<Option<String>> {
+    effective_string_setting(OP_ACCOUNT_ENV_VAR, load()?.op_account)
+}
+
 /// Resolve all settings for `config show`.
 ///
 /// # Errors
@@ -378,6 +493,25 @@ pub fn effective() -> Result<EffectiveConfig> {
             FISH_API_KEY_OP_REF_ENV_VAR,
             stored.fish_api_key_op_ref,
         )?,
+        gemini_voice: effective_string_setting(GEMINI_VOICE_ENV_VAR, stored.gemini_voice)?,
+        gemini_model: effective_string_setting(GEMINI_MODEL_ENV_VAR, stored.gemini_model)?,
+        gemini_api_key_op_ref: effective_string_setting(
+            GEMINI_API_KEY_OP_REF_ENV_VAR,
+            stored.gemini_api_key_op_ref,
+        )?,
+        elevenlabs_voice: effective_string_setting(
+            ELEVENLABS_VOICE_ENV_VAR,
+            stored.elevenlabs_voice,
+        )?,
+        elevenlabs_model: effective_string_setting(
+            ELEVENLABS_MODEL_ENV_VAR,
+            stored.elevenlabs_model,
+        )?,
+        elevenlabs_api_key_op_ref: effective_string_setting(
+            ELEVENLABS_API_KEY_OP_REF_ENV_VAR,
+            stored.elevenlabs_api_key_op_ref,
+        )?,
+        op_account: effective_string_setting(OP_ACCOUNT_ENV_VAR, stored.op_account)?,
     })
 }
 
@@ -415,6 +549,13 @@ mod tests {
             fish_voice: Some("ref-1234".into()),
             fish_model: Some("s3-pro".into()),
             fish_api_key_op_ref: Some("op://Vault/FishAudio/api-key".into()),
+            gemini_voice: Some("Kore".into()),
+            gemini_model: Some("gemini-2.5-flash-preview-tts".into()),
+            gemini_api_key_op_ref: Some("op://Vault/AIStudio/credential".into()),
+            elevenlabs_voice: Some("George".into()),
+            elevenlabs_model: Some("eleven_flash_v2_5".into()),
+            elevenlabs_api_key_op_ref: Some("op://Vault/ElevenLabs/credential".into()),
+            op_account: Some("my.1password.com".into()),
         };
 
         let json = facet_json::to_string_pretty(&original).unwrap();

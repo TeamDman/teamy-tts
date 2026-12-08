@@ -2401,6 +2401,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "teamy-broker-sdk"
+version = "0.1.0"
+source = "git+https://github.com/TeamDman/teamy-broker.git?rev=80fc469#80fc4693d1818867c411fa55f1161b9f757b662b"
+dependencies = [
+ "directories-next",
+ "eyre",
+ "facet",
+ "facet-json",
+ "tokio",
+ "uuid",
+ "windows",
+ "windows-sys 0.61.2",
+ "zeroize",
+]
+
+[[package]]
 name = "teamy-cancellation"
 version = "0.3.1"
 source = "git+https://github.com/TeamDman/teamy-cancellation.git?rev=7c77848#7c77848e759079e21f2039b25b147d780807725b"
@@ -2449,6 +2465,7 @@ dependencies = [
  "reqwest",
  "sha2",
  "tch",
+ "teamy-broker-sdk",
  "teamy-cancellation",
  "teamy-glados-native",
  "teamy-tts-ipc",
@@ -2924,6 +2941,7 @@ version = "1.23.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bf80a72845275afea99e7f2b434723d3bc7e38470fcd1c7ed39a599c73319a53"
 dependencies = [
+ "getrandom 0.4.3",
  "js-sys",
  "wasm-bindgen",
 ]

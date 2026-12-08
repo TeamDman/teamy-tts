@@ -3,7 +3,7 @@
 use eyre::Result;
 use std::fmt;
 
-/// Stable backend names across local `GLaDOS`, Windows SAPI/`OneCore`, Google Cloud, and Fish Audio.
+/// Stable backend names across local `GLaDOS`, Windows SAPI/`OneCore`, Google Cloud, Gemini AI Studio, Fish Audio, and `ElevenLabs`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BackendSelection {
     /// Resolve to the local `GLaDOS` backend enabled at build time.
@@ -17,8 +17,12 @@ pub enum BackendSelection {
     Windows,
     /// Google Cloud Text-to-Speech REST API.
     Google,
+    /// Google AI Studio Gemini Text-to-Speech REST API.
+    Gemini,
     /// Fish Audio REST API.
     Fish,
+    /// `ElevenLabs` Text-to-Speech REST API.
+    ElevenLabs,
 }
 
 impl BackendSelection {
@@ -41,9 +45,11 @@ impl BackendSelection {
             }
             Some("windows" | "sapi" | "onecore") => Ok(Self::Windows),
             Some("google" | "gcp" | "google-cloud") => Ok(Self::Google),
+            Some("gemini" | "aistudio" | "google-ai-studio") => Ok(Self::Gemini),
             Some("fish" | "fish-audio") => Ok(Self::Fish),
+            Some("elevenlabs" | "eleven" | "11labs") => Ok(Self::ElevenLabs),
             Some(other) => Err(eyre::eyre!(
-                "backend {other:?} is unavailable in this build; supported backends: glados (auto/cuda-native/libtorch), windows (sapi/onecore), google (gcp/google-cloud), fish (fish-audio)"
+                "backend {other:?} is unavailable in this build; supported backends: glados (auto/cuda-native/libtorch), windows (sapi/onecore), google (gcp/google-cloud), gemini (aistudio), fish (fish-audio), elevenlabs (eleven/11labs)"
             )),
         }
     }
@@ -57,7 +63,9 @@ impl BackendSelection {
             Self::NativeCuda => "cuda-native",
             Self::Windows => "windows",
             Self::Google => "google",
+            Self::Gemini => "gemini",
             Self::Fish => "fish",
+            Self::ElevenLabs => "elevenlabs",
         }
     }
 
@@ -118,10 +126,24 @@ mod tests {
             assert!(!parsed.is_glados());
         }
 
+        for alias in ["gemini", "aistudio", "google-ai-studio"] {
+            let parsed = BackendSelection::parse(Some(alias)).unwrap();
+            assert_eq!(parsed, BackendSelection::Gemini);
+            assert_eq!(parsed.to_string(), "gemini");
+            assert!(!parsed.is_glados());
+        }
+
         for alias in ["fish", "fish-audio", "FISH"] {
             let parsed = BackendSelection::parse(Some(alias)).unwrap();
             assert_eq!(parsed, BackendSelection::Fish);
             assert_eq!(parsed.to_string(), "fish");
+            assert!(!parsed.is_glados());
+        }
+
+        for alias in ["elevenlabs", "eleven", "11labs"] {
+            let parsed = BackendSelection::parse(Some(alias)).unwrap();
+            assert_eq!(parsed, BackendSelection::ElevenLabs);
+            assert_eq!(parsed.to_string(), "elevenlabs");
             assert!(!parsed.is_glados());
         }
 

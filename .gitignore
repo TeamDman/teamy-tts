@@ -4,6 +4,7 @@
 /artifacts/
 /models/
 /cache/
+tools/preview-site/.cache/
 /downloads/
 /tracy/
 *.wav

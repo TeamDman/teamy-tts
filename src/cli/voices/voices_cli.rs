@@ -44,10 +44,15 @@ pub struct VoicesArgs {
     #[arbitrary(default)]
     pub access_token: Option<String>,
 
-    /// 1Password `op://...` secret reference for the provider API key.
+    /// 1Password `op://...` secret reference for the provider API key (acquired via `teamy-broker` on Windows).
     #[facet(args::named)]
     #[arbitrary(default)]
     pub op_ref: Option<String>,
+
+    /// 1Password account shorthand, UUID, or URL passed to `teamy-broker`.
+    #[facet(args::named)]
+    #[arbitrary(default)]
+    pub op_account: Option<String>,
 
     /// Google Cloud quota/billing project ID (`x-goog-user-project`) when using `--access-token`.
     #[facet(args::named)]
@@ -134,6 +139,7 @@ impl VoicesArgs {
             api_key: self.api_key.as_deref(),
             access_token: self.access_token.as_deref(),
             op_ref: self.op_ref.as_deref(),
+            op_account: self.op_account.as_deref(),
             google_project: self.google_project.as_deref(),
         };
         let voices = crate::providers::list_voices(backend, &query).await?;

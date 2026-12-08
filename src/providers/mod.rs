@@ -1,6 +1,8 @@
 //! Multi-provider TTS synthesis and voice enumeration dispatch.
 
+pub mod elevenlabs;
 pub mod fish;
+pub mod gemini;
 pub mod google;
 pub mod windows;
 
@@ -43,6 +45,7 @@ pub struct SynthesisRequest<'a> {
     pub api_key: Option<&'a str>,
     pub access_token: Option<&'a str>,
     pub op_ref: Option<&'a str>,
+    pub op_account: Option<&'a str>,
     pub google_project: Option<&'a str>,
     pub voice_clone_key: Option<&'a str>,
     pub voice_clone_key_file: Option<&'a str>,
@@ -63,6 +66,7 @@ impl std::fmt::Debug for SynthesisRequest<'_> {
             .field("has_api_key", &self.api_key.is_some())
             .field("has_access_token", &self.access_token.is_some())
             .field("op_ref", &self.op_ref)
+            .field("op_account", &self.op_account)
             .field("google_project", &self.google_project)
             .field("has_voice_clone_key", &self.voice_clone_key.is_some())
             .field("voice_clone_key_file", &self.voice_clone_key_file)
@@ -80,6 +84,7 @@ pub struct VoicesQuery<'a> {
     pub api_key: Option<&'a str>,
     pub access_token: Option<&'a str>,
     pub op_ref: Option<&'a str>,
+    pub op_account: Option<&'a str>,
     pub google_project: Option<&'a str>,
 }
 
@@ -92,6 +97,7 @@ impl std::fmt::Debug for VoicesQuery<'_> {
             .field("has_api_key", &self.api_key.is_some())
             .field("has_access_token", &self.access_token.is_some())
             .field("op_ref", &self.op_ref)
+            .field("op_account", &self.op_account)
             .field("google_project", &self.google_project)
             .finish()
     }
@@ -123,7 +129,9 @@ pub async fn synthesize(
         }
         BackendSelection::Windows => windows::synthesize(req).await,
         BackendSelection::Google => google::synthesize(req).await,
+        BackendSelection::Gemini => gemini::synthesize(req).await,
         BackendSelection::Fish => fish::synthesize(req).await,
+        BackendSelection::ElevenLabs => elevenlabs::synthesize(req).await,
     }
 }
 
@@ -143,7 +151,9 @@ pub async fn list_voices(
         }
         BackendSelection::Windows => windows::list_voices(query.search).await,
         BackendSelection::Google => google::list_voices(query).await,
+        BackendSelection::Gemini => Ok(gemini::list_voices(query.search)),
         BackendSelection::Fish => fish::list_voices(query).await,
+        BackendSelection::ElevenLabs => elevenlabs::list_voices(query).await,
     }
 }
 
@@ -201,45 +211,150 @@ pub fn list_glados_voices(search: Option<&str>) -> Vec<VoiceEntry> {
         .collect()
 }
 
-/// Resolve a 1Password `op://...` secret reference via `op read` without logging the secret.
+#[cfg(windows)]
+#[derive(Debug, Facet)]
+struct OpAccountSummary {
+    #[facet(default)]
+    account_uuid: String,
+    #[facet(default)]
+    url: String,
+}
+
+#[cfg(windows)]
+async fn resolve_op_account(explicit: Option<&str>) -> Result<String> {
+    if let Some(account) = non_empty_cli_opt("--op-account", explicit)? {
+        return Ok(account);
+    }
+    if let Some(configured) = config::effective_op_account()? {
+        return Ok(configured);
+    }
+    let output = Command::new("op")
+        .args(["account", "list", "--format", "json"])
+        .output()
+        .await
+        .wrap_err(
+            "failed to query local 1Password accounts via `op account list`; pass --op-account or run `teamy-tts config set --op-account <account>`",
+        )?;
+    if !output.status.success() {
+        bail!(
+            "`op account list` failed; pass --op-account or run `teamy-tts config set --op-account <account>`"
+        );
+    }
+    let body =
+        String::from_utf8(output.stdout).wrap_err("`op account list` returned non-UTF-8 output")?;
+    let accounts: Vec<OpAccountSummary> = facet_json::from_str(&body)
+        .wrap_err("failed to parse `op account list --format json` output")?;
+    match accounts.as_slice() {
+        [only] => {
+            if !only.account_uuid.trim().is_empty() {
+                Ok(only.account_uuid.trim().to_string())
+            } else if !only.url.trim().is_empty() {
+                Ok(only.url.trim().to_string())
+            } else {
+                bail!(
+                    "1Password account metadata is missing an identifier; pass --op-account or run `teamy-tts config set --op-account <account>`"
+                );
+            }
+        }
+        [] => Err(eyre::eyre!(
+            "no local 1Password accounts found; pass --op-account or sign in with 1Password CLI"
+        )),
+        _ => Err(eyre::eyre!(
+            "multiple 1Password accounts are configured; specify which account to use with --op-account or `teamy-tts config set --op-account <account>`"
+        )),
+    }
+}
+
+/// Resolve a 1Password `op://...` secret reference without logging the secret.
+///
+/// On Windows, acquires a 15-minute lease through `teamy-broker` (autostarting
+/// `teamy-broker.exe` if needed) so repeated calls share the approved lease.
 ///
 /// # Errors
 ///
-/// Returns an error if the reference is empty, `op` cannot be spawned or exits
-/// non-zero, or the returned secret is empty.
-pub(crate) async fn resolve_op_ref(op_ref: &str) -> Result<String> {
+/// Returns an error if the reference is empty, broker/1Password acquisition fails,
+/// or the returned secret is empty.
+pub(crate) async fn resolve_op_ref(
+    op_ref: &str,
+    op_account: Option<&str>,
+    purpose: &str,
+    destination: &str,
+) -> Result<String> {
     let reference = op_ref.trim();
     ensure!(!reference.is_empty(), "1Password --op-ref cannot be empty");
-    tracing::debug!(op_ref = %reference, "resolving secret via 1Password CLI");
-    let output = Command::new("op")
-        .arg("read")
-        .arg(reference)
-        .output()
-        .await
-        .wrap_err_with(|| {
-            format!(
-                "failed to invoke `op read` for {reference:?}; ensure the 1Password CLI (`op`) is installed on PATH or supply credentials via CLI flag or environment variable"
-            )
-        })?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        let detail = stderr.trim();
-        if detail.is_empty() {
-            bail!(
-                "`op read` failed for {reference:?} with status {}",
-                output.status
-            );
-        }
-        bail!("`op read` failed for {reference:?}: {detail}");
+
+    #[cfg(windows)]
+    {
+        let account = resolve_op_account(op_account).await?;
+        tracing::debug!(
+            op_ref = %reference,
+            destination = %destination,
+            "acquiring 1Password secret lease via teamy-broker"
+        );
+        let client =
+            teamy_broker_sdk::Client::new(Some(std::path::PathBuf::from("teamy-broker.exe")))
+                .wrap_err("failed to initialize teamy-broker SDK client")?;
+        let lease = client
+            .acquire(teamy_broker_sdk::AcquireRequest {
+                account,
+                secret_ref: reference.to_string(),
+                purpose: purpose.to_string(),
+                requesting_app: "teamy-tts".to_string(),
+                destination: destination.to_string(),
+                backend: teamy_broker_sdk::Backend::Memory,
+            })
+            .await
+            .wrap_err_with(|| {
+                format!(
+                    "teamy-broker failed to acquire lease for {reference:?} (destination {destination})"
+                )
+            })?;
+        let secret = lease.expose(|bytes| -> Result<String> {
+            let text = std::str::from_utf8(bytes)
+                .map_err(|_utf8_err| eyre::eyre!("teamy-broker returned non-UTF-8 secret bytes"))?;
+            Ok(text.trim().to_string())
+        })??;
+        ensure!(
+            !secret.is_empty(),
+            "teamy-broker returned an empty secret for {reference:?}"
+        );
+        Ok(secret)
     }
-    let secret = String::from_utf8(output.stdout)
-        .wrap_err_with(|| format!("`op read` for {reference:?} returned non-UTF-8 output"))?;
-    let trimmed = secret.trim().to_string();
-    ensure!(
-        !trimmed.is_empty(),
-        "`op read` returned an empty secret for {reference:?}"
-    );
-    Ok(trimmed)
+
+    #[cfg(not(windows))]
+    {
+        let _ = (op_account, purpose, destination);
+        tracing::debug!(op_ref = %reference, "resolving secret via 1Password CLI");
+        let output = Command::new("op")
+            .arg("read")
+            .arg(reference)
+            .output()
+            .await
+            .wrap_err_with(|| {
+                format!(
+                    "failed to invoke `op read` for {reference:?}; ensure the 1Password CLI (`op`) is installed on PATH or supply credentials via CLI flag or environment variable"
+                )
+            })?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let detail = stderr.trim();
+            if detail.is_empty() {
+                bail!(
+                    "`op read` failed for {reference:?} with status {}",
+                    output.status
+                );
+            }
+            bail!("`op read` failed for {reference:?}: {detail}");
+        }
+        let secret = String::from_utf8(output.stdout)
+            .wrap_err_with(|| format!("`op read` for {reference:?} returned non-UTF-8 output"))?;
+        let trimmed = secret.trim().to_string();
+        ensure!(
+            !trimmed.is_empty(),
+            "`op read` returned an empty secret for {reference:?}"
+        );
+        Ok(trimmed)
+    }
 }
 
 /// Return the first present non-empty environment variable from `names`.
@@ -306,6 +421,7 @@ mod tests {
             api_key: Some("SUPER_SECRET_API_KEY"),
             access_token: Some("SUPER_SECRET_OAUTH_TOKEN"),
             op_ref: Some("op://Vault/Item/key"),
+            op_account: Some("my.1password.com"),
             google_project: Some("demo-project"),
             voice_clone_key: Some("SUPER_SECRET_CLONE_KEY"),
             voice_clone_key_file: None,

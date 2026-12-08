@@ -43,6 +43,7 @@ sha2 = "0.10"
 zip = { version = "6.0.0", default-features = false, features = ["deflate"] }
 
 [target.'cfg(windows)'.dependencies]
+teamy-broker-sdk = { git = "https://github.com/TeamDman/teamy-broker.git", rev = "80fc469", package = "teamy-broker-sdk" }
 teamy-tts-ipc = { path = "ipc" }
 teamy-tts-sapi = { path = "sapi" }
 windows = { version = "0.62.2", features = [
